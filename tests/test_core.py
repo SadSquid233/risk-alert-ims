@@ -1,0 +1,292 @@
+import os
+import sys
+import io
+import tempfile
+import shutil
+
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from models.entity import Entity
+from models.evidence import Evidence
+from models.user import User
+from services.auth_service import AuthService
+from services.entity_service import EntityService
+from services.evidence_service import EvidenceService
+from services.report_service import ReportService
+from services.risk_calculator import RiskCalculator
+from config.settings import THREAT_LEVELS
+
+
+class TestCore:
+    def __init__(self):
+        self.test_db_path = None
+        self.test_storage_path = None
+        self.setup_test_environment()
+        
+        self.auth_service = AuthService()
+        self.entity_service = EntityService()
+        self.evidence_service = EvidenceService()
+        self.report_service = ReportService()
+        self.risk_calculator = RiskCalculator()
+        
+        self.test_results = []
+    
+    def setup_test_environment(self):
+        self.test_db_path = tempfile.mktemp(suffix='.db')
+        self.test_storage_path = tempfile.mkdtemp()
+        
+        from config.settings import DATABASE_PATH, FILE_STORAGE_PATH
+        self.original_db_path = DATABASE_PATH
+        self.original_storage_path = FILE_STORAGE_PATH
+        
+        import config.settings
+        config.settings.DATABASE_PATH = self.test_db_path
+        config.settings.FILE_STORAGE_PATH = self.test_storage_path
+    
+    def cleanup_test_environment(self):
+        import config.settings
+        config.settings.DATABASE_PATH = self.original_db_path
+        config.settings.FILE_STORAGE_PATH = self.original_storage_path
+        
+        if os.path.exists(self.test_db_path):
+            os.remove(self.test_db_path)
+        if os.path.exists(self.test_storage_path):
+            shutil.rmtree(self.test_storage_path)
+    
+    def log_result(self, test_name, success, message):
+        status = '✅' if success else '❌'
+        self.test_results.append(f'{status} {test_name}: {message}')
+        print(f'{status} {test_name}: {message}')
+    
+    def test_user_authentication(self):
+        try:
+            user, message = self.auth_service.login('admin', 'admin123')
+            assert user is not None, '登录失败'
+            assert user.username == 'admin', '用户名不正确'
+            assert user.role == 'admin', '角色不正确'
+            self.log_result('用户认证测试', True, f'登录成功：{user.username} ({user.role})')
+            
+            user2, message2 = self.auth_service.login('wrong', 'password')
+            assert user2 is None, '错误凭据不应登录成功'
+            self.log_result('错误凭据测试', True, '错误凭据正确拒绝')
+        except AssertionError as e:
+            self.log_result('用户认证测试', False, str(e))
+        except Exception as e:
+            self.log_result('用户认证测试', False, f'异常: {str(e)}')
+    
+    def test_user_register(self):
+        try:
+            import uuid
+            unique_user = f'testuser_{uuid.uuid4().hex[:8]}'
+            success, message = self.auth_service.register(unique_user, 'test123', 'viewer')
+            assert success, f'注册失败: {message}'
+            self.log_result('用户注册测试', True, f'注册成功：{message}')
+            
+            success2, message2 = self.auth_service.register(unique_user, 'test123')
+            assert not success2, '重复用户名不应注册成功'
+            self.log_result('重复注册测试', True, '重复用户名正确拒绝')
+        except AssertionError as e:
+            self.log_result('用户注册测试', False, str(e))
+        except Exception as e:
+            self.log_result('用户注册测试', False, f'异常: {str(e)}')
+    
+    def test_entity_management(self):
+        try:
+            entity = self.entity_service.create_entity(
+                nickname='测试对象',
+                entity_type='individual',
+                scope='影视界',
+                real_name='张三',
+                description='测试用对象'
+            )
+            assert entity is not None, '创建对象失败'
+            assert entity.nickname == '测试对象', '昵称不正确'
+            assert entity.entity_type == 'individual', '类型不正确'
+            self.log_result('创建对象测试', True, f'创建成功：{entity.nickname}')
+            
+            retrieved_entity = self.entity_service.get_entity(entity.id)
+            assert retrieved_entity is not None, '获取对象失败'
+            assert retrieved_entity.id == entity.id, 'ID不匹配'
+            self.log_result('获取对象测试', True, '获取成功')
+            
+            updated_entity, message = self.entity_service.update_entity(
+                entity.id,
+                nickname='修改后的对象',
+                scope='娱乐界'
+            )
+            assert updated_entity is not None, '更新对象失败'
+            assert updated_entity.nickname == '修改后的对象', '更新失败'
+            self.log_result('更新对象测试', True, f'更新成功：{message}')
+            
+            entities = self.entity_service.get_all_entities()
+            assert len(entities) >= 1, '获取对象列表失败'
+            self.log_result('获取对象列表测试', True, f'获取到 {len(entities)} 个对象')
+            
+            searched = self.entity_service.search_entities('测试')
+            assert len(searched) >= 1, '搜索失败'
+            self.log_result('搜索对象测试', True, f'搜索到 {len(searched)} 个对象')
+            
+            success, message = self.entity_service.delete_entity(entity.id)
+            assert success, '删除对象失败'
+            self.log_result('删除对象测试', True, f'删除成功：{message}')
+        except AssertionError as e:
+            self.log_result('对象管理测试', False, str(e))
+        except Exception as e:
+            self.log_result('对象管理测试', False, f'异常: {str(e)}')
+    
+    def test_evidence_management(self):
+        try:
+            entity = self.entity_service.create_entity(
+                nickname='测试对象2',
+                entity_type='individual',
+                scope='测试'
+            )
+            
+            evidence = self.evidence_service.create_evidence(
+                entity_id=entity.id,
+                source='测试来源',
+                description='测试证据描述',
+                severity='severe',
+                legal_score=7,
+                moral_score=6,
+                tags=['测试', '示例']
+            )
+            assert evidence is not None, '创建证据失败'
+            assert evidence.entity_id == entity.id, '对象ID不匹配'
+            assert evidence.severity == 'severe', '严重程度不正确'
+            self.log_result('创建证据测试', True, '创建成功')
+            
+            evidences = self.evidence_service.get_evidences_by_entity(entity.id)
+            assert len(evidences) == 1, '获取证据列表失败'
+            self.log_result('获取证据列表测试', True, f'获取到 {len(evidences)} 条证据')
+            
+            retrieved = self.evidence_service.get_evidence(evidence.id)
+            assert retrieved is not None, '获取证据失败'
+            self.log_result('获取证据测试', True, '获取成功')
+            
+            updated, message = self.evidence_service.update_evidence(
+                evidence.id,
+                source='修改后的来源',
+                description='修改后的描述'
+            )
+            assert updated is not None, '更新证据失败'
+            self.log_result('更新证据测试', True, f'更新成功：{message}')
+            
+            approved, message = self.evidence_service.approve_evidence(evidence.id)
+            assert approved.status == 'approved', '审核失败'
+            self.log_result('审核证据测试', True, f'审核成功：{message}')
+            
+            success, message = self.evidence_service.delete_evidence(evidence.id)
+            assert success, '删除证据失败'
+            self.log_result('删除证据测试', True, f'删除成功：{message}')
+        except AssertionError as e:
+            self.log_result('证据管理测试', False, str(e))
+        except Exception as e:
+            self.log_result('证据管理测试', False, f'异常: {str(e)}')
+    
+    def test_risk_calculation(self):
+        try:
+            evidence1 = Evidence(
+                entity_id='test',
+                source='test',
+                description='test',
+                severity='severe',
+                legal_score=8,
+                moral_score=7,
+                reviewer_scores=[8, 7, 9]
+            )
+            score1 = evidence1.calculate_comprehensive_score()
+            assert score1 > 0, '综合评分计算失败'
+            self.log_result('证据综合评分测试', True, f'评分：{score1:.2f}')
+            
+            evidence2 = Evidence(
+                entity_id='test',
+                source='test',
+                description='test',
+                severity='critical',
+                legal_score=10,
+                moral_score=10,
+                reviewer_scores=[10, 10, 10]
+            )
+            
+            threat_level = self.risk_calculator.calculate_entity_threat_level([evidence1, evidence2])
+            assert threat_level in THREAT_LEVELS, '威胁级别计算失败'
+            self.log_result('威胁级别计算测试', True, f'威胁级别：{THREAT_LEVELS[threat_level]}')
+        except AssertionError as e:
+            self.log_result('风险计算测试', False, str(e))
+        except Exception as e:
+            self.log_result('风险计算测试', False, f'异常: {str(e)}')
+    
+    def test_report_generation(self):
+        try:
+            entity = self.entity_service.create_entity(
+                nickname='报告测试对象',
+                entity_type='organization',
+                scope='科技'
+            )
+            
+            self.evidence_service.create_evidence(
+                entity_id=entity.id,
+                source='测试来源',
+                description='测试描述',
+                severity='moderate',
+                legal_score=5,
+                moral_score=4
+            )
+            
+            report_data, message = self.report_service.generate_entity_report(entity.id)
+            assert report_data is not None, '生成报告失败'
+            assert 'title' in report_data, '报告格式不正确'
+            assert 'entity' in report_data, '缺少对象信息'
+            assert 'statistics' in report_data, '缺少统计信息'
+            self.log_result('生成报告测试', True, f'生成成功：{report_data["title"]}')
+            
+            report_text = self.report_service.export_report_to_text(report_data)
+            assert len(report_text) > 0, '报告内容为空'
+            self.log_result('导出报告测试', True, f'报告长度：{len(report_text)} 字符')
+        except AssertionError as e:
+            self.log_result('报告生成测试', False, str(e))
+        except Exception as e:
+            self.log_result('报告生成测试', False, f'异常: {str(e)}')
+    
+    def run_all_tests(self):
+        print('\n' + '=' * 60)
+        print('           风险警示信息管理系统 - 单元测试')
+        print('=' * 60 + '\n')
+        
+        self.test_user_authentication()
+        self.test_user_register()
+        self.test_entity_management()
+        self.test_evidence_management()
+        self.test_risk_calculation()
+        self.test_report_generation()
+        
+        print('\n' + '=' * 60)
+        print('                     测试结果汇总')
+        print('=' * 60)
+        
+        passed = sum(1 for r in self.test_results if r.startswith('✅'))
+        failed = sum(1 for r in self.test_results if r.startswith('❌'))
+        
+        for result in self.test_results:
+            print(result)
+        
+        print(f'\n总计：{passed + failed} 项测试')
+        print(f'通过：{passed} 项')
+        print(f'失败：{failed} 项')
+        
+        if failed == 0:
+            print('\n🎉 所有测试通过！')
+        else:
+            print('\n⚠️ 部分测试失败，请检查代码')
+        
+        self.cleanup_test_environment()
+        
+        return failed == 0
+
+
+if __name__ == '__main__':
+    tester = TestCore()
+    success = tester.run_all_tests()
+    sys.exit(0 if success else 1)
