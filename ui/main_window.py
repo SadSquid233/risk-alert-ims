@@ -1,6 +1,5 @@
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
-from datetime import datetime
+from tkinter import ttk, messagebox, filedialog, simpledialog
 from services.entity_service import EntityService
 from services.evidence_service import EvidenceService
 from services.report_service import ReportService
@@ -545,40 +544,55 @@ class MainWindow:
                 self.on_logout()
 
     def _export_database(self):
-        """导出当前数据库到指定文件"""
+        """导出当前数据库及证据文件为 zip 压缩包"""
+        # 输入自定义名称
+        default_name = f'risk_alert_export_{datetime.now().strftime("%Y%m%d_%H%M%S")}'
+        custom_name = simpledialog.askstring(
+            '导出数据库',
+            '请输入导出名称（将作为压缩包名和数据库文件名）：',
+            initialvalue=default_name,
+            parent=self.root
+        )
+        if not custom_name:
+            return
+
+        # 清理名称中的非法字符
+        custom_name = ''.join(c for c in custom_name if c not in r'\/:*?"<>|')
+
+        # 选择保存路径
         file_path = filedialog.asksaveasfilename(
-            title='导出数据库',
-            defaultextension='.db',
-            filetypes=[('SQLite 数据库', '*.db'), ('所有文件', '*.*')],
-            initialfile=f'risk_alert_export_{datetime.now().strftime("%Y%m%d_%H%M%S")}.db'
+            title='导出数据库压缩包',
+            defaultextension='.zip',
+            filetypes=[('ZIP 压缩包', '*.zip'), ('所有文件', '*.*')],
+            initialfile=f'{custom_name}.zip'
         )
         if not file_path:
             return
 
         try:
-            self.database_service.export_database(file_path)
-            messagebox.showinfo('成功', f'数据库已成功导出到:\n{file_path}')
+            self.database_service.export_database(file_path, custom_name)
+            messagebox.showinfo('成功', f'数据库及证据文件已导出到:\n{file_path}')
         except Exception as e:
-            messagebox.showerror('导出失败', f'导出数据库时出错:\n{str(e)}')
+            messagebox.showerror('导出失败', f'导出时出错:\n{str(e)}')
 
     def _import_database(self):
-        """从指定文件导入数据库"""
+        """从 zip 压缩包导入数据库及证据文件"""
         file_path = filedialog.askopenfilename(
-            title='选择要导入的数据库文件',
-            filetypes=[('SQLite 数据库', '*.db'), ('所有文件', '*.*')]
+            title='选择要导入的数据库压缩包',
+            filetypes=[('ZIP 压缩包', '*.zip'), ('所有文件', '*.*')]
         )
         if not file_path:
             return
 
         # 确认导入
         if not messagebox.askyesno('确认导入',
-                                   f'导入操作将替换当前数据库的所有数据！\n\n'
+                                   f'导入操作将替换当前数据库和所有证据文件！\n\n'
                                    f'源文件: {file_path}\n\n'
                                    f'确定要继续吗？'):
             return
 
         try:
-            self.database_service.import_database(file_path)
+            imported_db_name = self.database_service.import_database(file_path)
             # 重新初始化所有服务，刷新数据
             self.auth_service = AuthService()
             self.entity_service = EntityService()
@@ -596,9 +610,9 @@ class MainWindow:
             # 刷新界面数据
             self._load_entities()
 
-            messagebox.showinfo('成功', '数据库导入成功！')
+            messagebox.showinfo('成功', f'数据库导入成功！\n导入来源: {imported_db_name}')
         except Exception as e:
-            messagebox.showerror('导入失败', f'导入数据库时出错:\n{str(e)}')
+            messagebox.showerror('导入失败', f'导入时出错:\n{str(e)}')
 
     def _load_entities(self):
         """加载对象列表，应用当前筛选条件"""
