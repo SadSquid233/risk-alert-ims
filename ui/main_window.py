@@ -51,10 +51,10 @@ class EntityFilterDialog(tk.Toplevel):
         btn_frame.pack(fill=tk.X, padx=10, pady=8)
 
         ttk.Button(btn_frame, text='+ 添加条件', command=self._add_row).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text='应用筛选', command=self._apply).pack(side=tk.LEFT, padx=5)
         ttk.Button(btn_frame, text='清除所有', command=self._clear_all).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text='?', width=3, command=self._show_match_mode_help).pack(side=tk.LEFT, padx=1)
-        ttk.Button(btn_frame, text='应用筛选', command=self._apply).pack(side=tk.RIGHT, padx=5)
-        ttk.Button(btn_frame, text='取消', command=self.destroy).pack(side=tk.RIGHT, padx=5)
+        ttk.Button(btn_frame, text='取消', command=self.destroy).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text='?', width=3, command=self._show_match_mode_help).pack(side=tk.RIGHT, padx=1)
 
         # 恢复已有条件
         if current_filters:
