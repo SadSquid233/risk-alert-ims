@@ -1,6 +1,6 @@
 # Risk_Alert_IMS - 风险警示信息管理系统
 
-致力于收录具有劣迹和黑历史的个人、组织、团体、地域、事物等内容的管理系统。
+致力于收录具有劣迹和黑历史的个人、组织、团体、地域、事物等内容的信息管理系统。
 
 ## 功能特性
 
@@ -72,14 +72,6 @@ cd risk-alert-ims
 python main.py
 ```
 
-### 默认账号
-
-| 角色 | 用户名 | 密码 |
-|------|--------|------|
-| 管理员 | admin | admin123 |
-| 编辑员 | editor | editor123 |
-| 查看员 | viewer | viewer123 |
-
 ## 权限说明
 
 - **管理员**：最高权限，负责证据信息的最终审核
@@ -107,6 +99,7 @@ python main.py
 
 ## 支持的证据文件类型
 
+- 网址：URL
 - 图片：jpeg, png, gif, bmp
 - 文档：pdf, doc, docx, xls, xlsx, txt, html
 - 音频：mp3, wav
@@ -135,7 +128,3 @@ python main.py
 - `User` - 用户
 - `Baseline` - 基线
 - `Review` - 审核记录
-
-## License
-
-MIT License
