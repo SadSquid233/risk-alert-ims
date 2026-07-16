@@ -366,7 +366,7 @@ class MainWindow:
         status_frame = ttk.Frame(self.root)
         status_frame.pack(side=tk.BOTTOM, fill=tk.X, padx=10, pady=5)
 
-        db_name = self.database_service.get_current_db_name()
+        db_name = self.database_service.get_database_name()
         self.status_bar = ttk.Label(status_frame, text=f'当前用户：{self.user.username} | 角色：{USER_ROLES[self.user.role]} | 数据库：{db_name}', anchor=tk.W)
         self.status_bar.pack(side=tk.LEFT)
 
@@ -585,15 +585,29 @@ class MainWindow:
         if not file_path:
             return
 
-        # 确认导入
-        if not messagebox.askyesno('确认导入',
-                                   f'导入操作将替换当前数据库和所有证据文件！\n\n'
-                                   f'源文件: {file_path}\n\n'
-                                   f'确定要继续吗？'):
+        try:
+            preview = self.database_service.preview_import(file_path)
+        except Exception as e:
+            messagebox.showerror('无法导入', f'文件校验失败:\n{str(e)}')
+            return
+
+        confirm_msg = (
+            f'即将导入以下数据库：\n\n'
+            f'  数据库文件：{preview["db_filename"]}\n'
+            f'  实体数量：{preview["entity_count"]} 个\n'
+            f'  证据数量：{preview["evidence_count"]} 条\n'
+            f'  证据文件：{preview["file_count"]} 份\n\n'
+            f'⚠ 导入后将替换当前所有数据，此操作不可撤销！\n\n'
+            f'确定要继续吗？'
+        )
+        if not messagebox.askyesno('导入预览', confirm_msg):
+            return
+
+        if not messagebox.askyesno('再次确认', '真的要替换当前数据库和所有证据文件吗？此操作不可恢复！'):
             return
 
         try:
-            imported_db_name = self.database_service.import_database(file_path)
+            self.database_service.import_database(file_path)
             # 重新初始化所有服务，刷新数据
             self.auth_service = AuthService()
             self.entity_service = EntityService()
@@ -603,7 +617,7 @@ class MainWindow:
             self.database_service = DatabaseService()
 
             # 更新状态栏
-            db_name = self.database_service.get_current_db_name()
+            db_name = self.database_service.get_database_name()
             self.status_bar.config(
                 text=f'当前用户：{self.user.username} | 角色：{USER_ROLES[self.user.role]} | 数据库：{db_name}'
             )
@@ -611,7 +625,7 @@ class MainWindow:
             # 刷新界面数据
             self._load_entities()
 
-            messagebox.showinfo('成功', f'数据库导入成功！\n导入来源: {imported_db_name}')
+            messagebox.showinfo('成功', f'数据库导入成功！\n导入来源: {preview["db_filename"]}')
         except Exception as e:
             messagebox.showerror('导入失败', f'导入时出错:\n{str(e)}')
 
