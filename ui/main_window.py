@@ -1,10 +1,12 @@
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
+from datetime import datetime
 from services.entity_service import EntityService
 from services.evidence_service import EvidenceService
 from services.report_service import ReportService
 from services.auth_service import AuthService
 from services.review_service import ReviewService
+from services.database_service import DatabaseService
 from utils.industry_utils import get_industry_name, truncate_text
 from config.settings import THREAT_LEVELS, SEVERITY_LEVELS, ENTITY_TYPES, EVIDENCE_STATUS, INDUSTRIES, USER_ROLES
 
@@ -321,6 +323,7 @@ class MainWindow:
         self.evidence_service = EvidenceService()
         self.report_service = ReportService()
         self.review_service = ReviewService()
+        self.database_service = DatabaseService()
         self.permissions = self.auth_service.get_user_permissions(user.role)
         self.current_filters = {}  # 当前生效的筛选条件
 
@@ -341,6 +344,12 @@ class MainWindow:
             manage_menu.add_command(label='待定区域', command=self._show_rejected_panel)
         menubar.add_cascade(label='管理', menu=manage_menu)
 
+        # 数据库菜单
+        db_menu = tk.Menu(menubar, tearoff=0)
+        db_menu.add_command(label='导出数据库', command=self._export_database)
+        db_menu.add_command(label='导入数据库', command=self._import_database)
+        menubar.add_cascade(label='数据库', menu=db_menu)
+
         self.root.config(menu=menubar)
 
         toolbar = ttk.Frame(self.root)
@@ -353,11 +362,12 @@ class MainWindow:
         self.refresh_button = ttk.Button(toolbar, text='刷新', command=self._load_entities)
         self.refresh_button.pack(side=tk.LEFT, padx=5)
 
-        # 底部状态栏：左侧用户信息 + 退出登录按钮
+        # 底部状态栏：左侧用户信息 + 数据库名称 + 退出登录按钮
         status_frame = ttk.Frame(self.root)
         status_frame.pack(side=tk.BOTTOM, fill=tk.X, padx=10, pady=5)
 
-        self.status_bar = ttk.Label(status_frame, text=f'当前用户：{self.user.username} | 角色：{USER_ROLES[self.user.role]}', anchor=tk.W)
+        db_name = self.database_service.get_current_db_name()
+        self.status_bar = ttk.Label(status_frame, text=f'当前用户：{self.user.username} | 角色：{USER_ROLES[self.user.role]} | 数据库：{db_name}', anchor=tk.W)
         self.status_bar.pack(side=tk.LEFT)
 
         self.logout_button = ttk.Button(status_frame, text='退出登录', command=self._logout)
@@ -533,6 +543,62 @@ class MainWindow:
         if messagebox.askyesno('确认', '确定要退出登录吗？'):
             if self.on_logout:
                 self.on_logout()
+
+    def _export_database(self):
+        """导出当前数据库到指定文件"""
+        file_path = filedialog.asksaveasfilename(
+            title='导出数据库',
+            defaultextension='.db',
+            filetypes=[('SQLite 数据库', '*.db'), ('所有文件', '*.*')],
+            initialfile=f'risk_alert_export_{datetime.now().strftime("%Y%m%d_%H%M%S")}.db'
+        )
+        if not file_path:
+            return
+
+        try:
+            self.database_service.export_database(file_path)
+            messagebox.showinfo('成功', f'数据库已成功导出到:\n{file_path}')
+        except Exception as e:
+            messagebox.showerror('导出失败', f'导出数据库时出错:\n{str(e)}')
+
+    def _import_database(self):
+        """从指定文件导入数据库"""
+        file_path = filedialog.askopenfilename(
+            title='选择要导入的数据库文件',
+            filetypes=[('SQLite 数据库', '*.db'), ('所有文件', '*.*')]
+        )
+        if not file_path:
+            return
+
+        # 确认导入
+        if not messagebox.askyesno('确认导入',
+                                   f'导入操作将替换当前数据库的所有数据！\n\n'
+                                   f'源文件: {file_path}\n\n'
+                                   f'确定要继续吗？'):
+            return
+
+        try:
+            self.database_service.import_database(file_path)
+            # 重新初始化所有服务，刷新数据
+            self.auth_service = AuthService()
+            self.entity_service = EntityService()
+            self.evidence_service = EvidenceService()
+            self.report_service = ReportService()
+            self.review_service = ReviewService()
+            self.database_service = DatabaseService()
+
+            # 更新状态栏
+            db_name = self.database_service.get_current_db_name()
+            self.status_bar.config(
+                text=f'当前用户：{self.user.username} | 角色：{USER_ROLES[self.user.role]} | 数据库：{db_name}'
+            )
+
+            # 刷新界面数据
+            self._load_entities()
+
+            messagebox.showinfo('成功', '数据库导入成功！')
+        except Exception as e:
+            messagebox.showerror('导入失败', f'导入数据库时出错:\n{str(e)}')
 
     def _load_entities(self):
         """加载对象列表，应用当前筛选条件"""
