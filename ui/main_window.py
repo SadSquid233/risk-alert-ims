@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
+from datetime import datetime
 from services.entity_service import EntityService
 from services.evidence_service import EvidenceService
 from services.report_service import ReportService
