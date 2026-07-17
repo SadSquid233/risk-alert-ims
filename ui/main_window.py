@@ -769,8 +769,8 @@ class MainWindow:
                 info += f'来源: {evidence.source}\n'
                 info += f'状态: {EVIDENCE_STATUS.get(evidence.status, evidence.status)}\n'
                 info += f'收录时间: {evidence.collected_at[:19].replace("T", " ") if evidence.collected_at else "未知"}\n'
-                info += f'法律评分: {evidence.legal_score or "未评分"}\n'
-                info += f'道德评分: {evidence.moral_score or "未评分"}\n'
+                info += f'法律评分: {evidence.legal_score if evidence.legal_score is not None else "null"}\n'
+                info += f'道德评分: {evidence.moral_score if evidence.moral_score is not None else "null"}\n'
                 if evidence.tags:
                     info += f'标签: {", ".join(evidence.tags)}\n'
                 if evidence.file_path:
@@ -1215,6 +1215,7 @@ class EvidenceDialog:
         self.entity_id = entity_id
         self.evidence_id = evidence_id
         self.evidence_service = EvidenceService()
+        self.is_admin = getattr(main_window, 'user', None) and main_window.user.role == 'admin'
 
         self.top = tk.Toplevel(parent)
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
@@ -1286,14 +1287,17 @@ class EvidenceDialog:
         evidence = self.evidence_service.get_evidence(self.evidence_id)
         if evidence:
             self.severity_var.set(SEVERITY_LEVELS.get(evidence.severity, evidence.severity))
-            if evidence.legal_score is not None:
-                self.legal_score_entry.insert(0, str(evidence.legal_score))
-            else:
-                self.legal_score_entry.insert(0, 'null')
-            if evidence.moral_score is not None:
-                self.moral_score_entry.insert(0, str(evidence.moral_score))
-            else:
-                self.moral_score_entry.insert(0, 'null')
+
+            self.legal_score_entry.config(state='normal')
+            self.legal_score_entry.delete(0, tk.END)
+            self.legal_score_entry.insert(0, str(evidence.legal_score) if evidence.legal_score is not None else 'null')
+            self.legal_score_entry.config(state='disabled')
+
+            self.moral_score_entry.config(state='normal')
+            self.moral_score_entry.delete(0, tk.END)
+            self.moral_score_entry.insert(0, str(evidence.moral_score) if evidence.moral_score is not None else 'null')
+            self.moral_score_entry.config(state='disabled')
+
             self.source_entry.insert(0, evidence.source)
             if evidence.tags:
                 self.tags_entry.insert(0, ', '.join(evidence.tags))
@@ -1339,8 +1343,6 @@ class EvidenceDialog:
 
     def _save(self):
         severity_display = self.severity_var.get()
-        legal_score = float(self.legal_score_entry.get().strip()) if self.legal_score_entry.get().strip() else None
-        moral_score = float(self.moral_score_entry.get().strip()) if self.moral_score_entry.get().strip() else None
         source = self.source_entry.get().strip()
         tags_input = self.tags_entry.get().strip()
         description = self.description_text.get(1.0, tk.END).strip()

@@ -83,8 +83,8 @@ class ReportService:
             report_data['evidences'].append({
                 'id': evidence.id,
                 'severity': SEVERITY_LEVELS.get(evidence.severity, evidence.severity),
-                'legal_score': evidence.legal_score or '未评分',
-                'moral_score': evidence.moral_score or '未评分',
+                'legal_score': evidence.legal_score if evidence.legal_score is not None else 'null',
+                'moral_score': evidence.moral_score if evidence.moral_score is not None else 'null',
                 'reviewer_scores': evidence.reviewer_scores,
                 'source': evidence.source,
                 'tags': evidence.tags,
@@ -198,8 +198,8 @@ class ReportService:
         lines.append(f'证据ID      : {evidence.id}')
         lines.append(f'关联对象ID  : {evidence.entity_id}')
         lines.append(f'严重程度    : {SEVERITY_LEVELS.get(evidence.severity, evidence.severity)}')
-        lines.append(f'法律评分    : {evidence.legal_score or "未评分"}')
-        lines.append(f'道德评分    : {evidence.moral_score or "未评分"}')
+        lines.append(f'法律评分    : {evidence.legal_score if evidence.legal_score is not None else "null"}')
+        lines.append(f'道德评分    : {evidence.moral_score if evidence.moral_score is not None else "null"}')
         lines.append(f'评审人评分  : {evidence.reviewer_scores}')
         lines.append(f'综合得分    : {round(evidence.calculate_comprehensive_score(), 2)}')
         lines.append(f'来源        : {evidence.source}')
