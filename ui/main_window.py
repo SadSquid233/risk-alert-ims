@@ -1215,7 +1215,6 @@ class EvidenceDialog:
         self.entity_id = entity_id
         self.evidence_id = evidence_id
         self.evidence_service = EvidenceService()
-        self.is_admin = getattr(main_window, 'user', None) and main_window.user.role == 'admin'
 
         self.top = tk.Toplevel(parent)
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
@@ -1238,11 +1237,11 @@ class EvidenceDialog:
         self.severity_combobox.grid(row=0, column=1, sticky='w', pady=5)
 
         tk.Label(form_frame, text='法律评分(1-10)：', width=15, anchor='w').grid(row=1, column=0, sticky='w', pady=5)
-        self.legal_score_entry = ttk.Entry(form_frame, width=10, state='disabled' if self.is_admin else 'normal')
+        self.legal_score_entry = ttk.Entry(form_frame, width=10, state='disabled')
         self.legal_score_entry.grid(row=1, column=1, sticky='w', pady=5)
 
         tk.Label(form_frame, text='道德评分(1-10)：', width=15, anchor='w').grid(row=2, column=0, sticky='w', pady=5)
-        self.moral_score_entry = ttk.Entry(form_frame, width=10, state='disabled' if self.is_admin else 'normal')
+        self.moral_score_entry = ttk.Entry(form_frame, width=10, state='disabled')
         self.moral_score_entry.grid(row=2, column=1, sticky='w', pady=5)
 
         tk.Label(form_frame, text='来源：', width=15, anchor='w').grid(row=3, column=0, sticky='w', pady=5)
@@ -1287,10 +1286,14 @@ class EvidenceDialog:
         evidence = self.evidence_service.get_evidence(self.evidence_id)
         if evidence:
             self.severity_var.set(SEVERITY_LEVELS.get(evidence.severity, evidence.severity))
-            if evidence.legal_score:
+            if evidence.legal_score is not None:
                 self.legal_score_entry.insert(0, str(evidence.legal_score))
-            if evidence.moral_score:
+            else:
+                self.legal_score_entry.insert(0, 'null')
+            if evidence.moral_score is not None:
                 self.moral_score_entry.insert(0, str(evidence.moral_score))
+            else:
+                self.moral_score_entry.insert(0, 'null')
             self.source_entry.insert(0, evidence.source)
             if evidence.tags:
                 self.tags_entry.insert(0, ', '.join(evidence.tags))
@@ -1357,26 +1360,19 @@ class EvidenceDialog:
                 source=source,
                 description=description,
                 severity=severity,
-                legal_score=legal_score,
-                moral_score=moral_score,
                 tags=tags,
                 file_path=file_path
             )
             messagebox.showinfo('成功', '证据添加成功')
         else:
-            update_params = {
-                'evidence_id': self.evidence_id,
-                'severity': severity,
-                'source': source,
-                'tags': tags,
-                'description': description,
-                'file_path': file_path
-            }
-            if not self.is_admin:
-                update_params['legal_score'] = legal_score
-                update_params['moral_score'] = moral_score
-
-            self.evidence_service.update_evidence(**update_params)
+            self.evidence_service.update_evidence(
+                evidence_id=self.evidence_id,
+                severity=severity,
+                source=source,
+                tags=tags,
+                description=description,
+                file_path=file_path
+            )
             messagebox.showinfo('成功', '证据更新成功')
 
         self.main_window.refresh_evidence_list()
