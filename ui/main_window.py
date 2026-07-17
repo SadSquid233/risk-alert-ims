@@ -891,20 +891,24 @@ class MainWindow:
             return
 
         reviews = self.review_service.get_reviews_by_evidence(evidence_id)
-        avg_score, count = self.review_service.calculate_moral_score(evidence_id)
+        legal_avg, _ = self.review_service.calculate_legal_score(evidence_id)
+        moral_avg, count = self.review_service.calculate_moral_score(evidence_id)
 
         # 构建评审信息展示
         info = f'证据来源: {evidence.source}\n'
         info += f'证据描述: {evidence.description[:50]}...\n' if evidence.description and len(evidence.description) > 50 else f'证据描述: {evidence.description or "未提供"}\n'
         info += f'评审人数: {count}\n'
-        if avg_score is not None:
-            info += f'道德评分均分: {avg_score}\n'
+        if legal_avg is not None:
+            info += f'法律评分均分: {legal_avg}\n'
+        if moral_avg is not None:
+            info += f'道德评分均分: {moral_avg}\n'
         info += '\n'
 
         if reviews:
             info += '─' * 50 + '\n'
             for i, review in enumerate(reviews, 1):
                 info += f'评审人 #{i}: {review.reviewer_name}\n'
+                info += f'  法律评分: {review.legal_score or "未评分"}\n'
                 info += f'  道德评分: {review.moral_score}\n'
                 info += f'  评审意见: {review.comment or "无"}\n'
                 info += f'  评审时间: {review.created_at[:19].replace("T", " ")}\n'
@@ -1211,6 +1215,7 @@ class EvidenceDialog:
         self.entity_id = entity_id
         self.evidence_id = evidence_id
         self.evidence_service = EvidenceService()
+        self.is_admin = getattr(main_window, 'user', None) and main_window.user.role == 'admin'
 
         self.top = tk.Toplevel(parent)
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
@@ -1233,11 +1238,11 @@ class EvidenceDialog:
         self.severity_combobox.grid(row=0, column=1, sticky='w', pady=5)
 
         tk.Label(form_frame, text='法律评分(1-10)：', width=15, anchor='w').grid(row=1, column=0, sticky='w', pady=5)
-        self.legal_score_entry = ttk.Entry(form_frame, width=10)
+        self.legal_score_entry = ttk.Entry(form_frame, width=10, state='disabled' if self.is_admin else 'normal')
         self.legal_score_entry.grid(row=1, column=1, sticky='w', pady=5)
 
         tk.Label(form_frame, text='道德评分(1-10)：', width=15, anchor='w').grid(row=2, column=0, sticky='w', pady=5)
-        self.moral_score_entry = ttk.Entry(form_frame, width=10)
+        self.moral_score_entry = ttk.Entry(form_frame, width=10, state='disabled' if self.is_admin else 'normal')
         self.moral_score_entry.grid(row=2, column=1, sticky='w', pady=5)
 
         tk.Label(form_frame, text='来源：', width=15, anchor='w').grid(row=3, column=0, sticky='w', pady=5)
@@ -1359,16 +1364,19 @@ class EvidenceDialog:
             )
             messagebox.showinfo('成功', '证据添加成功')
         else:
-            self.evidence_service.update_evidence(
-                evidence_id=self.evidence_id,
-                severity=severity,
-                legal_score=legal_score,
-                moral_score=moral_score,
-                source=source,
-                tags=tags,
-                description=description,
-                file_path=file_path
-            )
+            update_params = {
+                'evidence_id': self.evidence_id,
+                'severity': severity,
+                'source': source,
+                'tags': tags,
+                'description': description,
+                'file_path': file_path
+            }
+            if not self.is_admin:
+                update_params['legal_score'] = legal_score
+                update_params['moral_score'] = moral_score
+
+            self.evidence_service.update_evidence(**update_params)
             messagebox.showinfo('成功', '证据更新成功')
 
         self.main_window.refresh_evidence_list()
@@ -1482,16 +1490,22 @@ class ReviewDialog:
         form_frame = ttk.LabelFrame(self.top, text='评审表单')
         form_frame.pack(fill=tk.BOTH, expand=True, padx=15, pady=5)
 
+        # 法律评分（1-10分）
+        ttk.Label(form_frame, text='法律评分 (1-10):').grid(row=0, column=0, padx=10, pady=10, sticky=tk.W)
+        self.legal_score_var = tk.StringVar(value='5')
+        legal_score_spinbox = ttk.Spinbox(form_frame, from_=1, to=10, textvariable=self.legal_score_var, width=10)
+        legal_score_spinbox.grid(row=0, column=1, padx=10, pady=10, sticky=tk.W)
+
         # 道德评分（1-10分）
-        ttk.Label(form_frame, text='道德评分 (1-10):').grid(row=0, column=0, padx=10, pady=10, sticky=tk.W)
-        self.score_var = tk.StringVar(value='5')
-        score_spinbox = ttk.Spinbox(form_frame, from_=1, to=10, textvariable=self.score_var, width=10)
-        score_spinbox.grid(row=0, column=1, padx=10, pady=10, sticky=tk.W)
+        ttk.Label(form_frame, text='道德评分 (1-10):').grid(row=1, column=0, padx=10, pady=10, sticky=tk.W)
+        self.moral_score_var = tk.StringVar(value='5')
+        score_spinbox = ttk.Spinbox(form_frame, from_=1, to=10, textvariable=self.moral_score_var, width=10)
+        score_spinbox.grid(row=1, column=1, padx=10, pady=10, sticky=tk.W)
 
         # 评审意见
-        ttk.Label(form_frame, text='评审意见:').grid(row=1, column=0, padx=10, pady=5, sticky=tk.NW)
+        ttk.Label(form_frame, text='评审意见:').grid(row=2, column=0, padx=10, pady=5, sticky=tk.NW)
         self.comment_text = tk.Text(form_frame, width=35, height=5)
-        self.comment_text.grid(row=1, column=1, padx=10, pady=5)
+        self.comment_text.grid(row=2, column=1, padx=10, pady=5)
 
         # 按钮区域
         btn_frame = ttk.Frame(self.top)
@@ -1503,9 +1517,19 @@ class ReviewDialog:
     def _submit(self):
         # 提交评审
         try:
-            moral_score = float(self.score_var.get())
+            legal_score = float(self.legal_score_var.get())
         except ValueError:
-            messagebox.showwarning('提示', '请输入有效的评分数字')
+            messagebox.showwarning('提示', '请输入有效的法律评分')
+            return
+
+        if legal_score < 1 or legal_score > 10:
+            messagebox.showwarning('提示', '法律评分必须在1-10之间')
+            return
+
+        try:
+            moral_score = float(self.moral_score_var.get())
+        except ValueError:
+            messagebox.showwarning('提示', '请输入有效的道德评分')
             return
 
         if moral_score < 1 or moral_score > 10:
@@ -1518,6 +1542,7 @@ class ReviewDialog:
             evidence_id=self.evidence.id,
             reviewer_id=self.user.id,
             reviewer_name=self.user.username,
+            legal_score=legal_score,
             moral_score=moral_score,
             comment=comment
         )

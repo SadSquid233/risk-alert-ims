@@ -7,12 +7,12 @@ class ReviewRepository(BaseRepository):
 
     def create_review(self, review):
         self._execute_update('''
-            INSERT INTO reviews (id, evidence_id, reviewer_id, reviewer_name, moral_score, comment, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO reviews (id, evidence_id, reviewer_id, reviewer_name, legal_score, moral_score, comment, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             review.id, review.evidence_id, review.reviewer_id,
-            review.reviewer_name, review.moral_score, review.comment,
-            review.created_at
+            review.reviewer_name, review.legal_score, review.moral_score,
+            review.comment, review.created_at
         ))
 
     def get_reviews_by_evidence(self, evidence_id):

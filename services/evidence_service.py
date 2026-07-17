@@ -91,6 +91,8 @@ class EvidenceService:
                     'hash': file_metadata['hash']
                 }
 
+        evidence.status = 'pending'
+
         self.db_repo.update_evidence(evidence)
         self.entity_service.refresh_threat_level(evidence.entity_id)
 
@@ -116,14 +118,17 @@ class EvidenceService:
 
     def approve_evidence(self, evidence_id):
         # 管理员审核通过证据
-        # 审核通过时自动根据评审记录计算最终道德评分
-        moral_score, reviewer_count = self.review_service.calculate_moral_score(evidence_id)
+        # 审核通过时自动根据评审记录计算最终法律评分和道德评分
+        legal_score, _ = self.review_service.calculate_legal_score(evidence_id)
+        moral_score, _ = self.review_service.calculate_moral_score(evidence_id)
+
+        update_data = {'status': 'approved'}
+        if legal_score is not None:
+            update_data['legal_score'] = legal_score
         if moral_score is not None:
-            # 有评审记录：更新道德评分
-            return self.update_evidence(evidence_id, status='approved', moral_score=moral_score)
-        else:
-            # 无评审记录：直接审核通过
-            return self.update_evidence(evidence_id, status='approved')
+            update_data['moral_score'] = moral_score
+
+        return self.update_evidence(evidence_id, **update_data)
 
     def reject_evidence(self, evidence_id, rejected_by):
         # 管理员驳回证据：将证据及其评审记录移动到待定备份区域，然后从正式表中删除
