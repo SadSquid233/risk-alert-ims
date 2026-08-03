@@ -504,14 +504,14 @@ class MainWindow:
         if self.permissions['edit_evidence']:
             ttk.Button(btn_frame, text='编辑证据', command=self._show_edit_evidence_dialog).pack(side=tk.LEFT, padx=5)
 
+        if self.permissions['delete_evidence']:
+            ttk.Button(btn_frame, text='删除证据', command=self._delete_evidence).pack(side=tk.LEFT, padx=5)
+
         # 管理员可直接在编辑证据弹窗中查看和修改法律/道德评分，评分直接作为最终评分（无需评审意见）
 
         if self.permissions['approve_evidence']:
             ttk.Button(btn_frame, text='审核通过', command=self._approve_evidence).pack(side=tk.LEFT, padx=5)
             ttk.Button(btn_frame, text='审核驳回', command=self._reject_evidence).pack(side=tk.LEFT, padx=5)
-
-        if self.permissions['delete_evidence']:
-            ttk.Button(btn_frame, text='删除证据', command=self._delete_evidence).pack(side=tk.LEFT, padx=5)
 
         if self.permissions['export_report']:
             ttk.Button(btn_frame, text='导出证据报告', command=self._export_evidence_report).pack(side=tk.RIGHT, padx=5)
