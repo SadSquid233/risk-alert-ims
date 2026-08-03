@@ -46,7 +46,6 @@ class BaseRepository:
                     severity TEXT DEFAULT 'moderate',
                     legal_score REAL,
                     moral_score REAL,
-                    reviewer_scores TEXT DEFAULT '[]',
                     source TEXT NOT NULL,
                     tags TEXT DEFAULT '[]',
                     related_entity_id TEXT,
@@ -84,21 +83,6 @@ class BaseRepository:
                 )
             ''')
 
-            # 证据评审表
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS reviews (
-                    id TEXT PRIMARY KEY,
-                    evidence_id TEXT NOT NULL,
-                    reviewer_id TEXT NOT NULL,
-                    reviewer_name TEXT NOT NULL,
-                    moral_score REAL NOT NULL,
-                    comment TEXT,
-                    created_at TEXT NOT NULL,
-                    FOREIGN KEY (evidence_id) REFERENCES evidences(id),
-                    FOREIGN KEY (reviewer_id) REFERENCES users(id)
-                )
-            ''')
-
             # 驳回待定：被驳回证据的备份
             cursor.execute('''
                 CREATE TABLE IF NOT EXISTS rejected_evidences (
@@ -107,7 +91,6 @@ class BaseRepository:
                     severity TEXT DEFAULT 'moderate',
                     legal_score REAL,
                     moral_score REAL,
-                    reviewer_scores TEXT DEFAULT '[]',
                     source TEXT NOT NULL,
                     tags TEXT DEFAULT '[]',
                     related_entity_id TEXT,
@@ -119,18 +102,6 @@ class BaseRepository:
                     collected_at TEXT NOT NULL,
                     rejected_at TEXT NOT NULL,
                     rejected_by TEXT NOT NULL
-                )
-            ''')
-
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS rejected_reviews (
-                    id TEXT PRIMARY KEY,
-                    evidence_id TEXT NOT NULL,
-                    reviewer_id TEXT NOT NULL,
-                    reviewer_name TEXT NOT NULL,
-                    moral_score REAL NOT NULL,
-                    comment TEXT,
-                    created_at TEXT NOT NULL
                 )
             ''')
 

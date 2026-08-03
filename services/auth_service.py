@@ -58,8 +58,6 @@ class AuthService:
                 'edit_evidence': True,
                 'delete_evidence': True,
                 'approve_evidence': True,
-                'submit_review': False,       # 管理员直接评分，无需提交评审
-                'view_reviews': False,
                 'view_entities': True,
                 'view_evidences': True,
                 'export_report': True,
@@ -74,8 +72,6 @@ class AuthService:
                 'edit_evidence': False,
                 'delete_evidence': False,
                 'approve_evidence': False,
-                'submit_review': False,
-                'view_reviews': False,
                 'view_entities': True,
                 'view_evidences': True,
                 'export_report': True,

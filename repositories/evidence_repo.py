@@ -28,14 +28,13 @@ class EvidenceRepository(BaseRepository):
 
     def create_evidence(self, evidence):
         self._execute_update('''
-            INSERT INTO evidences (id, entity_id, severity, legal_score, moral_score, reviewer_scores,
+            INSERT INTO evidences (id, entity_id, severity, legal_score, moral_score,
                                    source, tags, related_entity_id, file_path, file_metadata, description,
                                    status, baseline, collected_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             evidence.id, evidence.entity_id, evidence.severity,
-            evidence.legal_score, evidence.moral_score,
-            json.dumps(evidence.reviewer_scores), evidence.source,
+            evidence.legal_score, evidence.moral_score, evidence.source,
             json.dumps(evidence.tags), evidence.related_entity_id,
             evidence.file_path, json.dumps(evidence.file_metadata),
             evidence.description, evidence.status, evidence.baseline,
@@ -45,12 +44,11 @@ class EvidenceRepository(BaseRepository):
     def update_evidence(self, evidence):
         self._execute_update('''
             UPDATE evidences 
-            SET severity=?, legal_score=?, moral_score=?, reviewer_scores=?, source=?, tags=?,
+            SET severity=?, legal_score=?, moral_score=?, source=?, tags=?,
                 related_entity_id=?, file_path=?, file_metadata=?, description=?, status=?, baseline=?
             WHERE id=?
         ''', (
-            evidence.severity, evidence.legal_score, evidence.moral_score,
-            json.dumps(evidence.reviewer_scores), evidence.source,
+            evidence.severity, evidence.legal_score, evidence.moral_score, evidence.source,
             json.dumps(evidence.tags), evidence.related_entity_id,
             evidence.file_path, json.dumps(evidence.file_metadata),
             evidence.description, evidence.status, evidence.baseline,

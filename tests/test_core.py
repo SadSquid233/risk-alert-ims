@@ -194,7 +194,6 @@ class TestCore:
                 severity='severe',
                 legal_score=8,
                 moral_score=7,
-                reviewer_scores=[8, 7, 9]
             )
             score1 = evidence1.calculate_comprehensive_score()
             assert score1 > 0, '综合评分计算失败'
@@ -207,7 +206,6 @@ class TestCore:
                 severity='critical',
                 legal_score=10,
                 moral_score=10,
-                reviewer_scores=[10, 10, 10]
             )
             
             threat_level = self.risk_calculator.calculate_entity_threat_level([evidence1, evidence2])

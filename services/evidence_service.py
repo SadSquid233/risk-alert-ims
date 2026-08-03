@@ -3,7 +3,6 @@ from models.evidence import Evidence
 from repositories.database_repo import DatabaseRepository
 from repositories.file_storage_repo import FileStorageRepository
 from services.entity_service import EntityService
-from services.review_service import ReviewService
 
 
 class EvidenceService:
@@ -11,10 +10,9 @@ class EvidenceService:
         self.db_repo = DatabaseRepository()
         self.file_repo = FileStorageRepository()
         self.entity_service = EntityService()
-        self.review_service = ReviewService()
 
     def create_evidence(self, entity_id, source, description, severity='moderate',
-                        legal_score=None, moral_score=None, reviewer_scores=None,
+                        legal_score=None, moral_score=None,
                         tags=None, related_entity_id=None, file_path=None,
                         status='pending', baseline='china'):
         evidence = Evidence(
@@ -24,7 +22,6 @@ class EvidenceService:
             severity=severity,
             legal_score=legal_score,
             moral_score=moral_score,
-            reviewer_scores=reviewer_scores or [],
             tags=tags or [],
             related_entity_id=related_entity_id,
             status=status,
@@ -62,8 +59,6 @@ class EvidenceService:
             evidence.legal_score = kwargs['legal_score']
         if 'moral_score' in kwargs:
             evidence.moral_score = kwargs['moral_score']
-        if 'reviewer_scores' in kwargs:
-            evidence.reviewer_scores = kwargs['reviewer_scores']
         if 'source' in kwargs:
             evidence.source = kwargs['source']
         if 'tags' in kwargs:
@@ -101,7 +96,7 @@ class EvidenceService:
         return evidence, '更新成功'
 
     def delete_evidence(self, evidence_id):
-        # 删除证据及其关联的文件和评审记录
+        # 删除证据及其关联的附件文件
         evidence = self.db_repo.get_evidence_by_id(evidence_id)
         if not evidence:
             return False, '证据不存在'
@@ -110,8 +105,6 @@ class EvidenceService:
         if evidence.file_path:
             self.file_repo.delete_file(evidence.entity_id, evidence.file_path)
 
-        # 删除该证据的所有评审记录
-        self.db_repo.delete_reviews_by_evidence(evidence_id)
         # 删除证据本身
         self.db_repo.delete_evidence(evidence_id)
         self.entity_service.refresh_threat_level(evidence.entity_id)
@@ -125,17 +118,15 @@ class EvidenceService:
         return self.update_evidence(evidence_id, **update_data)
 
     def reject_evidence(self, evidence_id, rejected_by):
-        # 管理员驳回证据：将证据及其评审记录移动到待定备份区域，然后从正式表中删除
+        # 管理员驳回证据：将证据备份到待定区域，然后从正式表中删除
         evidence_row = self.db_repo.get_evidence_row(evidence_id)
         if not evidence_row:
             return False, '证据不存在'
 
-        # 1. 将证据和评审记录拷贝到待定区域
+        # 1. 将证据拷贝到待定区域
         self.db_repo.move_evidence_to_rejected(evidence_row, rejected_by)
-        self.db_repo.move_reviews_to_rejected(evidence_id)
 
-        # 2. 从正式表中删除证据和评审记录
-        self.db_repo.delete_reviews_by_evidence(evidence_id)
+        # 2. 从正式表中删除证据
         self.db_repo.delete_evidence(evidence_id)
 
         # 3. 刷新对象警示级别
@@ -157,17 +148,3 @@ class EvidenceService:
 
     def archive_evidence(self, evidence_id):
         return self.update_evidence(evidence_id, status='archived')
-
-    def add_reviewer_score(self, evidence_id, score):
-        evidence = self.db_repo.get_evidence_by_id(evidence_id)
-        if not evidence:
-            return None, '证据不存在'
-
-        if score < 1 or score > 10:
-            return None, '评分必须在1-10之间'
-
-        evidence.reviewer_scores.append(score)
-        self.db_repo.update_evidence(evidence)
-        self.entity_service.refresh_threat_level(evidence.entity_id)
-
-        return evidence, '评分已添加'

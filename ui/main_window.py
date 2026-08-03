@@ -833,12 +833,12 @@ class MainWindow:
                 messagebox.showerror('错误', message)
 
     def _reject_evidence(self):
-        # 管理员审核驳回证据：将证据及评审记录移至待定区域备份
+        # 管理员审核驳回证据：将证据移至待定区域备份
         selection = self.evidence_tree.selection()
         if not selection:
             messagebox.showwarning('提示', '请先选择一个证据')
             return
-        if messagebox.askyesno('确认驳回', '驳回后证据及其评审记录将移至待定区域作为备份，确定要驳回吗？'):
+        if messagebox.askyesno('确认驳回', '驳回后证据将移至待定区域作为备份，确定要驳回吗？'):
             success, message = self.evidence_service.reject_evidence(selection[0], self.user.username)
             if success:
                 messagebox.showinfo('成功', message)
@@ -909,14 +909,13 @@ class MainWindow:
         ttk.Button(btn_frame, text='关闭', command=top.destroy).pack(side=tk.RIGHT, padx=5)
 
     def _view_rejected_detail(self):
-        # 查看被驳回证据的详情及评审记录
+        # 查看被驳回证据的详情
         selection = self.rejected_tree.selection()
         if not selection:
             messagebox.showwarning('提示', '请先选择一个证据')
             return
 
         evidence_id = selection[0]
-        reviews = self.evidence_service.db_repo.get_rejected_reviews(evidence_id)
 
         # 获取证据信息
         rejected = self.evidence_service.get_all_rejected_evidences()
@@ -926,20 +925,10 @@ class MainWindow:
 
         info = f'证据来源: {evidence["source"]}\n'
         info += f'证据描述: {evidence["description"][:80]}...\n' if evidence["description"] and len(evidence["description"]) > 80 else f'证据描述: {evidence["description"] or "未提供"}\n'
+        info += f'法律评分: {evidence["legal_score"] if evidence["legal_score"] is not None else "null"}\n'
+        info += f'道德评分: {evidence["moral_score"] if evidence["moral_score"] is not None else "null"}\n'
         info += f'驳回时间: {evidence["rejected_at"][:19].replace("T", " ")}\n'
         info += f'驳回人: {evidence["rejected_by"]}\n'
-        info += f'评审记录数: {len(reviews)}\n\n'
-
-        if reviews:
-            info += '─' * 50 + '\n'
-            for i, r in enumerate(reviews, 1):
-                info += f'评审人 #{i}: {r["reviewer_name"]}\n'
-                info += f'  道德评分: {r["moral_score"]}\n'
-                info += f'  评审意见: {r.get("comment", "无")}\n'
-                info += f'  评审时间: {r["created_at"][:19].replace("T", " ")}\n'
-                info += '─' * 50 + '\n'
-        else:
-            info += '暂无评审记录'
 
         messagebox.showinfo('待定证据详情', info)
 
@@ -958,12 +947,12 @@ class MainWindow:
             messagebox.showinfo('成功', '证据已恢复')
 
     def _permanent_delete_rejected(self):
-        # 从待定区域永久删除证据及评审记录
+        # 从待定区域永久删除证据备份
         selection = self.rejected_tree.selection()
         if not selection:
             messagebox.showwarning('提示', '请先选择一个证据')
             return
-        if messagebox.askyesno('确认永久删除', '此操作不可撤销，确定要永久删除该证据及其所有评审记录吗？'):
+        if messagebox.askyesno('确认永久删除', '此操作不可撤销，确定要永久删除该证据吗？'):
             self.evidence_service.delete_rejected_evidence(selection[0])
             self.rejected_tree.delete(selection[0])
             messagebox.showinfo('成功', '证据已永久删除')
