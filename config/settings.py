@@ -1,22 +1,12 @@
 import os
-import subprocess
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# 产品标识：个人版/集体版使用独立的数据库文件（两产品表结构不同，数据库不可共用）
+# 此值写死为产品名，与 git 分支无关，对外发布后无 git 环境依赖
+PRODUCT_NAME = 'collective'
 
-def _detect_branch():
-    """检测当前 git 分支，用于隔离不同分支的数据库文件（两分支表结构不同，数据库需独立）"""
-    try:
-        branch = subprocess.check_output(
-            ['git', 'rev-parse', '--abbrev-ref', 'HEAD'],
-            cwd=BASE_DIR, stderr=subprocess.DEVNULL
-        ).decode().strip()
-        return branch or 'default'
-    except Exception:
-        return 'default'
-
-
-DATABASE_PATH = os.path.join(BASE_DIR, 'data', 'risk_alert_{}.db'.format(_detect_branch()))
+DATABASE_PATH = os.path.join(BASE_DIR, 'data', 'risk_alert_{}.db'.format(PRODUCT_NAME))
 
 FILE_STORAGE_PATH = os.path.join(BASE_DIR, 'storage', 'evidence')
 
