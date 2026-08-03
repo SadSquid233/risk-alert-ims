@@ -1,8 +1,22 @@
 import os
+import subprocess
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-DATABASE_PATH = os.path.join(BASE_DIR, 'data', 'risk_alert.db')
+
+def _detect_branch():
+    """检测当前 git 分支，用于隔离不同分支的数据库文件（两分支表结构不同，数据库需独立）"""
+    try:
+        branch = subprocess.check_output(
+            ['git', 'rev-parse', '--abbrev-ref', 'HEAD'],
+            cwd=BASE_DIR, stderr=subprocess.DEVNULL
+        ).decode().strip()
+        return branch or 'default'
+    except Exception:
+        return 'default'
+
+
+DATABASE_PATH = os.path.join(BASE_DIR, 'data', 'risk_alert_{}.db'.format(_detect_branch()))
 
 FILE_STORAGE_PATH = os.path.join(BASE_DIR, 'storage', 'evidence')
 
