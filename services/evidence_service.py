@@ -91,7 +91,9 @@ class EvidenceService:
                     'hash': file_metadata['hash']
                 }
 
-        evidence.status = 'pending'
+        if 'status' not in kwargs:
+            # 未显式指定状态时，编辑后重置为待审核
+            evidence.status = 'pending'
 
         self.db_repo.update_evidence(evidence)
         self.entity_service.refresh_threat_level(evidence.entity_id)
