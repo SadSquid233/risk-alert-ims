@@ -58,29 +58,13 @@ class AuthService:
                 'edit_evidence': True,
                 'delete_evidence': True,
                 'approve_evidence': True,
-                'submit_review': False,       # 管理员不需要提交评审，直接审核
-                'view_reviews': True,         # 管理员可以查看所有评审
+                'submit_review': False,       # 管理员直接评分，无需提交评审
+                'view_reviews': False,
                 'view_entities': True,
                 'view_evidences': True,
                 'export_report': True,
                 'manage_users': True,
                 'manage_baselines': True
-            },
-            'editor': {
-                'create_entity': True,
-                'edit_entity': True,
-                'delete_entity': False,
-                'create_evidence': True,
-                'edit_evidence': True,
-                'delete_evidence': False,
-                'approve_evidence': False,  # 编辑员不能直接审核通过，只能提交评审
-                'submit_review': True,      # 编辑员可以提交评审
-                'view_reviews': False,      # 编辑员不能查看其他人的评审
-                'view_entities': True,
-                'view_evidences': True,
-                'export_report': True,
-                'manage_users': False,
-                'manage_baselines': False
             },
             'viewer': {
                 'create_entity': True,       # 查看员可新建风险对象

@@ -91,7 +91,9 @@ class EvidenceService:
                     'hash': file_metadata['hash']
                 }
 
-        evidence.status = 'pending'
+        if 'status' not in kwargs:
+            # 未显式指定状态时，编辑后重置为待审核
+            evidence.status = 'pending'
 
         self.db_repo.update_evidence(evidence)
         self.entity_service.refresh_threat_level(evidence.entity_id)
@@ -118,16 +120,8 @@ class EvidenceService:
 
     def approve_evidence(self, evidence_id):
         # 管理员审核通过证据
-        # 审核通过时自动根据评审记录计算最终法律评分和道德评分
-        legal_score, _ = self.review_service.calculate_legal_score(evidence_id)
-        moral_score, _ = self.review_service.calculate_moral_score(evidence_id)
-
+        # 法律/道德评分已由管理员直接设置，直接作为最终评分
         update_data = {'status': 'approved'}
-        if legal_score is not None:
-            update_data['legal_score'] = legal_score
-        if moral_score is not None:
-            update_data['moral_score'] = moral_score
-
         return self.update_evidence(evidence_id, **update_data)
 
     def reject_evidence(self, evidence_id, rejected_by):

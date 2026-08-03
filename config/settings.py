@@ -25,7 +25,6 @@ SUPPORTED_FILE_TYPES = [
 
 USER_ROLES = {
     'admin': '管理员',
-    'editor': '编辑员',
     'viewer': '查看员'
 }
 

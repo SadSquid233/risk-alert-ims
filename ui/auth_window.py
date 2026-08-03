@@ -59,8 +59,9 @@ class AuthWindow:
         
         tk.Label(self.register_frame, text='角色：', width=10, anchor='w').grid(row=3, column=0, padx=10, pady=5, sticky='w')
         self.register_role_var = tk.StringVar(value='查看员')
+        # 注册仅允许创建查看员账号，管理员账号由系统内置或用户管理维护
         self.register_role_combobox = tk.ttk.Combobox(self.register_frame, textvariable=self.register_role_var,
-                                                       values=list(USER_ROLES.values()), width=27, state='readonly')
+                                                       values=['查看员'], width=27, state='readonly')
         self.register_role_combobox.grid(row=3, column=1, padx=10, pady=5, sticky='w')
         
         self.register_button = tk.Button(self.register_frame, text='注册', command=self.register, width=20)
