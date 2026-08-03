@@ -19,6 +19,14 @@ class EvidenceRepository(BaseRepository):
             return Evidence.from_dict(dict(row))
         return None
 
+    def get_pending_evidences(self):
+        # 获取所有待评审（待审核）的证据
+        rows = self._execute_query(
+            'SELECT * FROM evidences WHERE status = ? ORDER BY collected_at DESC',
+            ('pending',), fetch_all=True
+        )
+        return [Evidence.from_dict(dict(row)) for row in rows]
+
     def get_evidence_row(self, evidence_id):
         """获取证据原始行数据（dict形式），用于驳回时移动数据"""
         row = self._execute_query('SELECT * FROM evidences WHERE id = ?', (evidence_id,))

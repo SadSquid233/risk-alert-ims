@@ -336,6 +336,12 @@ class MainWindow:
     def _create_widgets(self):
         menubar = tk.Menu(self.root)
 
+        # 评审菜单（仅编辑员/管理员等评审相关角色可见）
+        review_menu = tk.Menu(menubar, tearoff=0)
+        if self.permissions.get('submit_review', False) or self.permissions.get('view_reviews', False):
+            review_menu.add_command(label='待评审面板', command=self._show_review_panel)
+            menubar.add_cascade(label='评审', menu=review_menu)
+
         manage_menu = tk.Menu(menubar, tearoff=0)
         if self.permissions['manage_users']:
             manage_menu.add_command(label='用户管理', command=self._show_user_management)
@@ -506,13 +512,7 @@ class MainWindow:
         if self.permissions['edit_evidence']:
             ttk.Button(btn_frame, text='编辑证据', command=self._show_edit_evidence_dialog).pack(side=tk.LEFT, padx=5)
 
-        # 编辑员可以提交评审（道德评分+评审意见）
-        if self.permissions.get('submit_review', False):
-            ttk.Button(btn_frame, text='提交评审', command=self._submit_review).pack(side=tk.LEFT, padx=5)
-
-        # 管理员可以查看所有评审并审核通过
-        if self.permissions.get('view_reviews', False):
-            ttk.Button(btn_frame, text='查看评审', command=self._view_reviews).pack(side=tk.LEFT, padx=5)
+        # 评审入口统一收拢到"评审"菜单的"待评审面板"中
 
         if self.permissions['approve_evidence']:
             ttk.Button(btn_frame, text='审核通过', command=self._approve_evidence).pack(side=tk.LEFT, padx=5)
@@ -856,14 +856,8 @@ class MainWindow:
             else:
                 messagebox.showerror('错误', message)
 
-    def _submit_review(self):
-        # 编辑员提交评审：道德评分 + 评审意见
-        selection = self.evidence_tree.selection()
-        if not selection:
-            messagebox.showwarning('提示', '请先选择一个证据')
-            return
-
-        evidence_id = selection[0]
+    def _submit_review(self, evidence_id):
+        # 编辑员提交评审：法律评分 + 道德评分 + 评审意见
         evidence = self.evidence_service.get_evidence(evidence_id)
         if not evidence:
             messagebox.showerror('错误', '证据不存在')
@@ -877,14 +871,8 @@ class MainWindow:
         # 创建评审对话框
         ReviewDialog(self.root, evidence, self.user, self.review_service, self._on_review_submitted)
 
-    def _view_reviews(self):
+    def _view_reviews(self, evidence_id):
         # 管理员查看某证据的所有评审记录
-        selection = self.evidence_tree.selection()
-        if not selection:
-            messagebox.showwarning('提示', '请先选择一个证据')
-            return
-
-        evidence_id = selection[0]
         evidence = self.evidence_service.get_evidence(evidence_id)
         if not evidence:
             messagebox.showerror('错误', '证据不存在')
@@ -922,6 +910,91 @@ class MainWindow:
         # 评审提交成功后的回调
         self._load_evidences(self.current_entity_id)
         self._generate_report(self.current_entity_id)
+        self._refresh_review_panel()
+
+    def _show_review_panel(self):
+        # 待评审面板：显示所有待评审（待审核）的证据，供编辑员提交评审、管理员查看评审
+        top = tk.Toplevel(self.root)
+        top.title('待评审面板')
+        top.geometry('900x550')
+        top.transient(self.root)
+        top.grab_set()
+
+        frame = ttk.Frame(top)
+        frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+
+        columns = ('source', 'description', 'severity', 'review_count', 'entity_id', 'collected_at')
+        self.review_tree = ttk.Treeview(frame, columns=columns, show='headings', selectmode='browse')
+        self.review_tree.heading('source', text='来源')
+        self.review_tree.heading('description', text='描述')
+        self.review_tree.heading('severity', text='严重程度')
+        self.review_tree.heading('review_count', text='评审人数')
+        self.review_tree.heading('entity_id', text='关联对象ID')
+        self.review_tree.heading('collected_at', text='收录时间')
+
+        self.review_tree.column('source', width=200, anchor=tk.CENTER)
+        self.review_tree.column('description', width=300, anchor=tk.CENTER)
+        self.review_tree.column('severity', width=90, anchor=tk.CENTER)
+        self.review_tree.column('review_count', width=80, anchor=tk.CENTER)
+        self.review_tree.column('entity_id', width=100, anchor=tk.CENTER)
+        self.review_tree.column('collected_at', width=150, anchor=tk.CENTER)
+
+        scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=self.review_tree.yview)
+        self.review_tree.configure(yscrollcommand=scrollbar.set)
+        self.review_tree.grid(row=0, column=0, sticky='nsew')
+        scrollbar.grid(row=0, column=1, sticky='ns')
+
+        frame.rowconfigure(0, weight=1)
+        frame.columnconfigure(0, weight=1)
+
+        # 操作按钮
+        btn_frame = ttk.Frame(top)
+        btn_frame.pack(fill=tk.X, padx=10, pady=5)
+
+        if self.permissions.get('submit_review', False):
+            ttk.Button(btn_frame, text='提交评审', command=self._review_panel_submit).pack(side=tk.LEFT, padx=5)
+        if self.permissions.get('view_reviews', False):
+            ttk.Button(btn_frame, text='查看评审', command=self._review_panel_view).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text='刷新', command=self._refresh_review_panel).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text='关闭', command=top.destroy).pack(side=tk.RIGHT, padx=5)
+
+        self.review_panel_top = top
+        self._refresh_review_panel()
+
+    def _refresh_review_panel(self):
+        # 刷新待评审面板列表
+        if not hasattr(self, 'review_tree') or not self.review_tree.winfo_exists():
+            return
+        self.review_tree.delete(*self.review_tree.get_children())
+        evidences = self.evidence_service.get_pending_evidences()
+        for ev in evidences:
+            review_count = len(self.review_service.get_reviews_by_evidence(ev.id))
+            desc = ev.description or ''
+            desc = desc[:80] + '...' if len(desc) > 80 else desc
+            self.review_tree.insert('', tk.END, iid=str(ev.id), values=(
+                ev.source,
+                desc,
+                SEVERITY_LEVELS.get(ev.severity, ev.severity),
+                review_count,
+                ev.entity_id,
+                (ev.collected_at or '')[:19].replace('T', ' ')
+            ))
+
+    def _review_panel_submit(self):
+        # 待评审面板：对选中的证据提交评审
+        selection = self.review_tree.selection()
+        if not selection:
+            messagebox.showwarning('提示', '请先选择一个证据')
+            return
+        self._submit_review(selection[0])
+
+    def _review_panel_view(self):
+        # 待评审面板：查看选中证据的所有评审记录
+        selection = self.review_tree.selection()
+        if not selection:
+            messagebox.showwarning('提示', '请先选择一个证据')
+            return
+        self._view_reviews(selection[0])
 
     def _show_rejected_panel(self):
         # 管理员查看待定区域：展示被驳回的证据，支持恢复和永久删除

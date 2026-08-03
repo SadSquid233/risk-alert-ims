@@ -51,6 +51,10 @@ class EvidenceService:
     def get_evidences_by_entity(self, entity_id):
         return self.db_repo.get_evidences_by_entity_id(entity_id)
 
+    def get_pending_evidences(self):
+        # 获取所有待评审（待审核）的证据
+        return self.db_repo.get_pending_evidences()
+
     def update_evidence(self, evidence_id, **kwargs):
         evidence = self.db_repo.get_evidence_by_id(evidence_id)
         if not evidence:
