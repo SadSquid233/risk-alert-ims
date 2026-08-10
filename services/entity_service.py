@@ -37,7 +37,7 @@ class EntityService:
         return self.db_repo.search_entities(keyword)
 
     def filter_entities(self, **filters):
-        """按字段条件筛选对象"""
+        """按字段条件筛选实体"""
         return self.db_repo.filter_entities(**filters)
 
     def update_entity(self, entity_id, **kwargs):
@@ -62,25 +62,25 @@ class EntityService:
         return entity, '更新成功'
 
     def delete_entity(self, entity_id):
-        # 删除单个对象及其所有证据和文件
+        # 删除单个实体及其所有证据和文件
         entity = self.db_repo.get_entity_by_id(entity_id)
         if not entity:
             return False, '实体不存在'
 
         # 先删除文件存储中的所有证据文件
         self.file_repo.delete_entity_files(entity_id)
-        # 再删除数据库中的对象（数据库层自动级联删除证据）
+        # 再删除数据库中的实体（数据库层自动级联删除证据）
         self.db_repo.delete_entity(entity_id)
 
         return True, '删除成功'
 
     def batch_delete_entities(self, entity_ids):
-        # 批量删除对象及其关联的所有证据和文件
+        # 批量删除实体及其关联的所有证据和文件
         success_count = 0
         fail_count = 0
 
         for entity_id in entity_ids:
-            # 逐个删除，确保每个对象的文件和数据都被清理
+            # 逐个删除，确保每个实体的文件和数据都被清理
             success, _ = self.delete_entity(entity_id)
             if success:
                 success_count += 1
@@ -88,9 +88,9 @@ class EntityService:
                 fail_count += 1
 
         if fail_count == 0:
-            return True, f'成功删除 {success_count} 个对象'
+            return True, f'成功删除 {success_count} 个实体'
         else:
-            return False, f'成功删除 {success_count} 个对象，{fail_count} 个删除失败'
+            return False, f'成功删除 {success_count} 个实体，{fail_count} 个删除失败'
 
     def refresh_threat_level(self, entity_id):
         entity = self.db_repo.get_entity_by_id(entity_id)

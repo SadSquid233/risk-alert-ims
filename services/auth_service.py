@@ -66,7 +66,7 @@ class AuthService:
                 'manage_users': True
             },
             'viewer': {
-                'create_entity': True,       # 查看员可新建风险对象
+                'create_entity': True,       # 查看员可新建风险实体
                 'edit_entity': False,
                 'delete_entity': False,
                 'create_evidence': True,     # 查看员可录入证据

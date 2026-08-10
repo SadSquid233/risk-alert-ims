@@ -126,7 +126,7 @@ class EvidenceService:
         # 2. 从正式表中删除证据
         self.db_repo.delete_evidence(evidence_id)
 
-        # 3. 刷新对象警示级别
+        # 3. 刷新实体警示级别
         self.entity_service.refresh_threat_level(evidence_row['entity_id'])
 
         return True, '证据已驳回，数据已备份至待定区域'

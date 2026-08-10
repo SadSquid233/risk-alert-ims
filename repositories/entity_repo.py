@@ -3,7 +3,7 @@ from repositories.base_repo import BaseRepository
 
 
 class EntityRepository(BaseRepository):
-    """Entity（风险对象）数据库操作"""
+    """Entity（风险实体）数据库操作"""
 
     def get_entity_by_id(self, entity_id):
         row = self._execute_query('SELECT * FROM entities WHERE id = ?', (entity_id,))
@@ -60,7 +60,9 @@ class EntityRepository(BaseRepository):
 
     def filter_entities(self, nickname=None, nickname_mode='contains',
                         real_name=None, real_name_mode='contains',
-                        entity_type=None, scope=None, threat_level=None):
+                        entity_type=None, scope=None, threat_level=None,
+                        scope_detail=None, scope_detail_mode='contains',
+                        description=None, description_mode='contains'):
         """按条件筛选Entity，所有参数可选"""
         conditions = []
         params = []
@@ -72,6 +74,14 @@ class EntityRepository(BaseRepository):
         # 真名匹配
         if real_name and real_name_mode:
             self._add_text_condition(conditions, params, 'real_name', real_name, real_name_mode)
+
+        # 领域细分匹配
+        if scope_detail and scope_detail_mode:
+            self._add_text_condition(conditions, params, 'scope_detail', scope_detail, scope_detail_mode)
+
+        # 描述匹配
+        if description and description_mode:
+            self._add_text_condition(conditions, params, 'description', description, description_mode)
 
         if entity_type:
             conditions.append('entity_type = ?')

@@ -100,51 +100,51 @@ class TestCore:
     def test_entity_management(self):
         try:
             entity = self.entity_service.create_entity(
-                nickname='测试对象',
+                nickname='测试实体',
                 entity_type='individual',
                 scope='影视界',
                 real_name='张三',
-                description='测试用对象'
+                description='测试用实体'
             )
-            assert entity is not None, '创建对象失败'
-            assert entity.nickname == '测试对象', '昵称不正确'
+            assert entity is not None, '创建实体失败'
+            assert entity.nickname == '测试实体', '昵称不正确'
             assert entity.entity_type == 'individual', '类型不正确'
-            self.log_result('创建对象测试', True, f'创建成功：{entity.nickname}')
+            self.log_result('创建实体测试', True, f'创建成功：{entity.nickname}')
             
             retrieved_entity = self.entity_service.get_entity(entity.id)
-            assert retrieved_entity is not None, '获取对象失败'
+            assert retrieved_entity is not None, '获取实体失败'
             assert retrieved_entity.id == entity.id, 'ID不匹配'
-            self.log_result('获取对象测试', True, '获取成功')
+            self.log_result('获取实体测试', True, '获取成功')
             
             updated_entity, message = self.entity_service.update_entity(
                 entity.id,
-                nickname='修改后的对象',
+                nickname='修改后的实体',
                 scope='娱乐界'
             )
-            assert updated_entity is not None, '更新对象失败'
-            assert updated_entity.nickname == '修改后的对象', '更新失败'
-            self.log_result('更新对象测试', True, f'更新成功：{message}')
+            assert updated_entity is not None, '更新实体失败'
+            assert updated_entity.nickname == '修改后的实体', '更新失败'
+            self.log_result('更新实体测试', True, f'更新成功：{message}')
             
             entities = self.entity_service.get_all_entities()
-            assert len(entities) >= 1, '获取对象列表失败'
-            self.log_result('获取对象列表测试', True, f'获取到 {len(entities)} 个对象')
+            assert len(entities) >= 1, '获取实体列表失败'
+            self.log_result('获取实体列表测试', True, f'获取到 {len(entities)} 个实体')
             
             searched = self.entity_service.search_entities('测试')
             assert len(searched) >= 1, '搜索失败'
-            self.log_result('搜索对象测试', True, f'搜索到 {len(searched)} 个对象')
+            self.log_result('搜索实体测试', True, f'搜索到 {len(searched)} 个实体')
             
             success, message = self.entity_service.delete_entity(entity.id)
-            assert success, '删除对象失败'
-            self.log_result('删除对象测试', True, f'删除成功：{message}')
+            assert success, '删除实体失败'
+            self.log_result('删除实体测试', True, f'删除成功：{message}')
         except AssertionError as e:
-            self.log_result('对象管理测试', False, str(e))
+            self.log_result('实体管理测试', False, str(e))
         except Exception as e:
-            self.log_result('对象管理测试', False, f'异常: {str(e)}')
+            self.log_result('实体管理测试', False, f'异常: {str(e)}')
     
     def test_evidence_management(self):
         try:
             entity = self.entity_service.create_entity(
-                nickname='测试对象2',
+                nickname='测试实体2',
                 entity_type='individual',
                 scope='测试'
             )
@@ -159,7 +159,7 @@ class TestCore:
                 tags=['测试', '示例']
             )
             assert evidence is not None, '创建证据失败'
-            assert evidence.entity_id == entity.id, '对象ID不匹配'
+            assert evidence.entity_id == entity.id, '实体ID不匹配'
             assert evidence.severity == 'severe', '严重程度不正确'
             self.log_result('创建证据测试', True, '创建成功')
             
@@ -253,7 +253,7 @@ class TestCore:
     def test_report_generation(self):
         try:
             entity = self.entity_service.create_entity(
-                nickname='报告测试对象',
+                nickname='报告测试实体',
                 entity_type='organization',
                 scope='科技'
             )
@@ -270,7 +270,7 @@ class TestCore:
             report_data, message = self.report_service.generate_entity_report(entity.id)
             assert report_data is not None, '生成报告失败'
             assert 'title' in report_data, '报告格式不正确'
-            assert 'entity' in report_data, '缺少对象信息'
+            assert 'entity' in report_data, '缺少实体信息'
             assert 'statistics' in report_data, '缺少统计信息'
             self.log_result('生成报告测试', True, f'生成成功：{report_data["title"]}')
             

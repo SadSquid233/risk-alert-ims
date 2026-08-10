@@ -13,14 +13,16 @@ from config.settings import THREAT_LEVELS, SEVERITY_LEVELS, ENTITY_TYPES, EVIDEN
 
 
 class EntityFilterDialog(tk.Toplevel):
-    """对象筛选面板：自由增删筛选条件，按字段过滤对象列表"""
+    """实体筛选面板：自由增删筛选条件，按字段过滤实体列表"""
 
     # 可用筛选字段定义：(字段显示名, 字段key, 输入类型)
     FILTER_FIELDS = {
         '昵称': ('昵称', 'nickname', 'text_mode'),
         '真名': ('真名', 'real_name', 'text_mode'),
-        '对象类型': ('对象类型', 'entity_type', 'enum'),
+        '实体类型': ('实体类型', 'entity_type', 'enum'),
         '涉及范围': ('涉及范围', 'scope', 'enum'),
+        '领域细分': ('领域细分', 'scope_detail', 'text_mode'),
+        '描述': ('描述', 'description', 'text_mode'),
         '警示级别': ('警示级别', 'threat_level', 'enum'),
     }
 
@@ -277,14 +279,20 @@ class EntityFilterDialog(tk.Toplevel):
         # entity_type
         if filters.get('entity_type'):
             display = ENTITY_TYPES.get(filters['entity_type'], filters['entity_type'])
-            if display in self.FILTER_FIELDS:
-                return
-            self._restore_row('对象类型', display)
+            self._restore_row('实体类型', display)
 
         # scope
         if filters.get('scope'):
             display = INDUSTRIES.get(filters['scope'], filters['scope'])
             self._restore_row('涉及范围', display)
+
+        # scope_detail
+        if filters.get('scope_detail'):
+            self._restore_row('领域细分', filters['scope_detail'], mode_map.get(filters.get('scope_detail_mode'), '包含匹配'))
+
+        # description
+        if filters.get('description'):
+            self._restore_row('描述', filters['description'], mode_map.get(filters.get('description_mode'), '包含匹配'))
 
         # threat_level
         if filters.get('threat_level'):
@@ -459,7 +467,7 @@ class MainWindow:
         self._create_detail_panel(right_frame)
 
     def _create_entity_list(self, parent):
-        ttk.Label(parent, text='对象列表').pack(pady=5)
+        ttk.Label(parent, text='实体列表').pack(pady=5)
 
         # 使用多选模式，支持 Ctrl+点击 和 Shift+点击 进行多选
         self.entity_tree = ttk.Treeview(
@@ -482,23 +490,23 @@ class MainWindow:
 
         self.entity_tree.bind('<<TreeviewSelect>>', self._on_entity_select)
 
-        # 对象列表底部按钮区：新建 / 编辑 / 删除
+        # 实体列表底部按钮区：新建 / 编辑 / 删除
         entity_btn_frame = ttk.Frame(parent)
         entity_btn_frame.pack(fill=tk.X, padx=5, pady=5)
 
         if self.permissions['create_entity']:
-            self.add_entity_button = ttk.Button(entity_btn_frame, text='新建对象', command=self._show_create_entity_dialog)
+            self.add_entity_button = ttk.Button(entity_btn_frame, text='新建实体', command=self._show_create_entity_dialog)
             self.add_entity_button.pack(side=tk.LEFT, padx=5)
 
         if self.permissions['edit_entity']:
-            self.edit_entity_button = ttk.Button(entity_btn_frame, text='编辑对象', command=self._show_edit_entity_dialog)
+            self.edit_entity_button = ttk.Button(entity_btn_frame, text='编辑实体', command=self._show_edit_entity_dialog)
             self.edit_entity_button.pack(side=tk.LEFT, padx=5)
 
         if self.permissions['delete_entity']:
-            self.delete_entity_button = ttk.Button(entity_btn_frame, text='删除对象', command=self._delete_entity)
+            self.delete_entity_button = ttk.Button(entity_btn_frame, text='删除实体', command=self._delete_entity)
             self.delete_entity_button.pack(side=tk.RIGHT, padx=5)
 
-        self.filter_button = ttk.Button(entity_btn_frame, text='筛选对象', command=self._show_filter_dialog)
+        self.filter_button = ttk.Button(entity_btn_frame, text='筛选实体', command=self._show_filter_dialog)
         self.filter_button.pack(side=tk.RIGHT, padx=5)
 
     def _create_detail_panel(self, parent):
@@ -509,7 +517,7 @@ class MainWindow:
         self.evidence_list_frame = ttk.Frame(notebook)
         self.report_frame = ttk.Frame(notebook)
 
-        notebook.add(self.entity_detail_frame, text='对象详情')
+        notebook.add(self.entity_detail_frame, text='实体详情')
         notebook.add(self.evidence_list_frame, text='证据列表')
         notebook.add(self.report_frame, text='分析报告')
 
@@ -842,7 +850,7 @@ class MainWindow:
         )
 
     def _load_entities(self):
-        """加载对象列表，应用当前筛选条件"""
+        """加载实体列表，应用当前筛选条件"""
         for item in self.entity_tree.get_children():
             self.entity_tree.delete(item)
 
@@ -946,16 +954,16 @@ class MainWindow:
             self.root.wait_window(dialog.top)
 
     def _delete_entity(self):
-        # 删除选中的对象（支持多选）及其所有证据和文件
+        # 删除选中的实体（支持多选）及其所有证据和文件
         selected_ids = self.entity_tree.selection()
         if not selected_ids:
-            messagebox.showwarning('提示', '请先选择要删除的对象')
+            messagebox.showwarning('提示', '请先选择要删除的实体')
             return
 
         count = len(selected_ids)
         if messagebox.askyesno(
             '确认删除',
-            f'确定要删除选中的 {count} 个对象及其所有证据和文件吗？\n此操作不可撤销！'
+            f'确定要删除选中的 {count} 个实体及其所有证据和文件吗？\n此操作不可撤销！'
         ):
             success, message = self.entity_service.batch_delete_entities(list(selected_ids))
             if success:
@@ -1092,7 +1100,7 @@ class MainWindow:
         self.rejected_tree = ttk.Treeview(frame1, columns=columns1, show='headings', selectmode='browse')
         for col, text, width in [
             ('source', '来源', 180), ('description', '描述', 250), ('status', '状态', 80),
-            ('entity_id', '关联对象ID', 120), ('rejected_at', '驳回时间', 160), ('rejected_by', '驳回人', 100)
+            ('entity_id', '关联实体ID', 120), ('rejected_at', '驳回时间', 160), ('rejected_by', '驳回人', 100)
         ]:
             self.rejected_tree.heading(col, text=text)
             self.rejected_tree.column(col, width=width, anchor=tk.CENTER)
@@ -1131,7 +1139,7 @@ class MainWindow:
         columns2 = ('entity', 'imported_id', 'existing_id', 'source', 'description', 'file_hash', 'imported_from', 'merged_at')
         self.duplicate_tree = ttk.Treeview(frame2, columns=columns2, show='headings', selectmode='browse')
         for col, text, width in [
-            ('entity', '关联对象', 120), ('imported_id', '导入证据ID', 130), ('existing_id', '已有证据ID', 130),
+            ('entity', '关联实体', 120), ('imported_id', '导入证据ID', 130), ('existing_id', '已有证据ID', 130),
             ('source', '来源', 100), ('description', '描述', 200), ('file_hash', '文件哈希', 110),
             ('imported_from', '导入来源', 100), ('merged_at', '合并时间', 150)
         ]:
@@ -1310,7 +1318,7 @@ class EntityDialog:
         self.entity_service = EntityService()
 
         self.top = tk.Toplevel(parent)
-        self.top.title('新建对象' if mode == 'create' else '编辑对象')
+        self.top.title('新建实体' if mode == 'create' else '编辑实体')
         self.top.geometry('450x400')
         self.top.resizable(False, False)
 
@@ -1387,12 +1395,12 @@ class EntityDialog:
 
         if self.mode == 'create':
             self.entity_service.create_entity(nickname, entity_type, scope, real_name, description, scope_detail)
-            messagebox.showinfo('成功', '对象创建成功')
+            messagebox.showinfo('成功', '实体创建成功')
         else:
             self.entity_service.update_entity(self.entity_id, nickname=nickname, real_name=real_name,
                                               entity_type=entity_type, scope=scope, scope_detail=scope_detail,
                                               description=description)
-            messagebox.showinfo('成功', '对象更新成功')
+            messagebox.showinfo('成功', '实体更新成功')
 
         self.main_window.refresh_entity_list()
         self.top.destroy()

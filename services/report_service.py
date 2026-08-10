@@ -28,7 +28,7 @@ class ReportService:
     def generate_entity_report(self, entity_id):
         entity = self.entity_service.get_entity(entity_id)
         if not entity:
-            return None, '对象不存在'
+            return None, '实体不存在'
 
         evidences = self.evidence_service.get_evidences_by_entity(entity_id)
         report = self._build_entity_report(entity, evidences)
@@ -114,11 +114,11 @@ class ReportService:
         lines.append('')
 
         entity = report_data['entity']
-        lines.append('【对象基本信息】')
+        lines.append('【实体基本信息】')
         lines.append('-' * 70)
         lines.append(f'昵称        : {entity["nickname"]}')
         lines.append(f'真名        : {entity["real_name"]}')
-        lines.append(f'对象类型    : {entity["entity_type"]}')
+        lines.append(f'实体类型    : {entity["entity_type"]}')
         lines.append(f'涉及范围    : {entity["scope"]}')
         lines.append(f'领域细分    : {entity["scope_detail"]}')
         lines.append(f'警示级别    : {entity["threat_level"]}')
@@ -192,14 +192,14 @@ class ReportService:
         lines.append('=' * 70)
         lines.append('')
         lines.append(f'证据ID      : {evidence.id}')
-        lines.append(f'关联对象ID  : {evidence.entity_id}')
+        lines.append(f'关联实体ID  : {evidence.entity_id}')
         lines.append(f'严重程度    : {SEVERITY_LEVELS.get(evidence.severity, evidence.severity)}')
         lines.append(f'法律评分    : {evidence.legal_score if evidence.legal_score is not None else "null"}')
         lines.append(f'道德评分    : {evidence.moral_score if evidence.moral_score is not None else "null"}')
         lines.append(f'综合得分    : {round(evidence.calculate_comprehensive_score(), 2)}')
         lines.append(f'来源        : {evidence.source or "未填写"}')
         lines.append(f'标签        : {", ".join(evidence.tags) if evidence.tags else "无"}')
-        lines.append(f'关联对象    : {evidence.related_entity_id or "无"}')
+        lines.append(f'关联实体    : {evidence.related_entity_id or "无"}')
         lines.append(f'状态        : {EVIDENCE_STATUS.get(evidence.status, evidence.status)}')
         lines.append(f'收录时间    : {evidence.collected_at[:19].replace("T", " ")}')
         lines.append('')
@@ -232,7 +232,7 @@ class ReportService:
     def export_entity_report_to_zip(self, entity_id, zip_path):
         entity = self.entity_service.get_entity(entity_id)
         if not entity:
-            return None, '对象不存在'
+            return None, '实体不存在'
 
         evidences = self.evidence_service.get_evidences_by_entity(entity_id)
         report_data = self._build_entity_report(entity, evidences)
