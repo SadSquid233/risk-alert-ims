@@ -76,17 +76,21 @@ Risk_Alert_IMS/
 ├── repositories/        # 数据访问层
 │   ├── schema.py        # 风险库表结构定义与建库函数
 │   ├── base_repo.py     # 数据库基类（默认绑定当前活动库）
+│   ├── database_repo.py # 风险库统一入口（组合各子仓库）
 │   ├── account_repo.py  # 全局账户库操作
 │   ├── entity_repo.py   # 实体数据访问
 │   ├── evidence_repo.py # 证据数据访问（含待评审证据查询）
 │   ├── user_repo.py     # 用户数据访问
+│   ├── rejected_repo.py # 被驳回证据（待定区域）数据访问
+│   ├── duplicate_repo.py# 重复证据记录数据访问
 │   └── ...
 ├── services/            # 业务逻辑层
 │   ├── database_manager.py # 多数据库管理器（新建/打开/切换/删除，记录上次使用）
 │   ├── auth_service.py  # 认证与权限服务（基于全局账户库）
-│   ├── database_service.py # 数据库导入导出（绑定当前活动库）
+│   ├── database_service.py # 数据库导入导出（绑定当前活动库，含平台校验）
 │   ├── entity_service.py # 实体服务
-│   ├── evidence_service.py # 证据服务
+│   ├── evidence_service.py # 证据服务（含待定区域/重复证据记录）
+│   ├── report_service.py # 报告生成
 │   ├── risk_calculator.py # 风险计算
 │   └── review_service.py  # 评审服务（仅 collective 分支存在）
 ├── ui/                  # 用户界面
