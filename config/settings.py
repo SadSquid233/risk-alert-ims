@@ -27,8 +27,6 @@ RECYCLE_BIN_DIR = os.path.join(DATA_DIR, 'recycle_bin')
 
 FILE_STORAGE_PATH = os.path.join(STORAGE_DIR, 'evidence')
 
-DEFAULT_BASELINE = 'china'
-
 LOG_LEVEL = 'INFO'
 
 MAX_FILE_SIZE = 10 * 1024 * 1024

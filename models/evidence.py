@@ -5,7 +5,7 @@ from datetime import datetime
 class Evidence:
     def __init__(self, entity_id, source, description=None, severity='moderate', legal_score=None, moral_score=None,
                  tags=None, related_entity_id=None, file_path=None, file_metadata=None,
-                 status='pending', baseline='china', id=None, collected_at=None):
+                 status='pending', id=None, collected_at=None):
         self.id = id or str(uuid.uuid4())
         self.entity_id = entity_id
         self.severity = severity
@@ -18,7 +18,6 @@ class Evidence:
         self.file_metadata = file_metadata or {}
         self.description = description
         self.status = status
-        self.baseline = baseline
         self.collected_at = collected_at or datetime.now().isoformat()
 
     def calculate_comprehensive_score(self):
@@ -40,7 +39,6 @@ class Evidence:
             'file_metadata': self.file_metadata,
             'description': self.description,
             'status': self.status,
-            'baseline': self.baseline,
             'collected_at': self.collected_at
         }
 
@@ -66,6 +64,5 @@ class Evidence:
             file_metadata=file_metadata,
             description=data.get('description'),
             status=data.get('status', 'pending'),
-            baseline=data.get('baseline', 'china'),
             collected_at=data.get('collected_at')
         )

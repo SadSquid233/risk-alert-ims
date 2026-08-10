@@ -30,14 +30,14 @@ class EvidenceRepository(BaseRepository):
         self._execute_update('''
             INSERT INTO evidences (id, entity_id, severity, legal_score, moral_score,
                                    source, tags, related_entity_id, file_path, file_metadata, description,
-                                   status, baseline, collected_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   status, collected_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             evidence.id, evidence.entity_id, evidence.severity,
             evidence.legal_score, evidence.moral_score, evidence.source,
             json.dumps(evidence.tags), evidence.related_entity_id,
             evidence.file_path, json.dumps(evidence.file_metadata),
-            evidence.description, evidence.status, evidence.baseline,
+            evidence.description, evidence.status,
             evidence.collected_at
         ))
 
@@ -45,13 +45,13 @@ class EvidenceRepository(BaseRepository):
         self._execute_update('''
             UPDATE evidences 
             SET severity=?, legal_score=?, moral_score=?, source=?, tags=?,
-                related_entity_id=?, file_path=?, file_metadata=?, description=?, status=?, baseline=?
+                related_entity_id=?, file_path=?, file_metadata=?, description=?, status=?
             WHERE id=?
         ''', (
             evidence.severity, evidence.legal_score, evidence.moral_score, evidence.source,
             json.dumps(evidence.tags), evidence.related_entity_id,
             evidence.file_path, json.dumps(evidence.file_metadata),
-            evidence.description, evidence.status, evidence.baseline,
+            evidence.description, evidence.status,
             evidence.id
         ))
 

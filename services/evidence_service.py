@@ -14,7 +14,7 @@ class EvidenceService:
     def create_evidence(self, entity_id, source, description, severity='moderate',
                         legal_score=None, moral_score=None,
                         tags=None, related_entity_id=None, file_path=None,
-                        status='pending', baseline='china'):
+                        status='pending'):
         evidence = Evidence(
             entity_id=entity_id,
             source=source,
@@ -24,8 +24,7 @@ class EvidenceService:
             moral_score=moral_score,
             tags=tags or [],
             related_entity_id=related_entity_id,
-            status=status,
-            baseline=baseline
+            status=status
         )
 
         if file_path:
@@ -69,8 +68,6 @@ class EvidenceService:
             evidence.description = kwargs['description']
         if 'status' in kwargs:
             evidence.status = kwargs['status']
-        if 'baseline' in kwargs:
-            evidence.baseline = kwargs['baseline']
         if 'file_path' in kwargs:
             new_file_path = kwargs['file_path']
             if new_file_path:
@@ -137,6 +134,14 @@ class EvidenceService:
     def get_all_rejected_evidences(self):
         # 获取所有被驳回的证据
         return self.db_repo.get_all_rejected_evidences()
+
+    def get_all_duplicate_records(self):
+        # 获取所有重复证据记录（数据库并入时发现，供后期人员处理）
+        return self.db_repo.get_all_duplicates()
+
+    def delete_duplicate_record(self, record_id):
+        # 删除单条重复证据记录（后期人员处理完毕后清理）
+        self.db_repo.delete_duplicate(record_id)
 
     def restore_rejected_evidence(self, evidence_id):
         # 从待定区域恢复证据

@@ -91,7 +91,6 @@ class ReportService:
                 'file_metadata': evidence.file_metadata,
                 'description': evidence.description or '未提供',
                 'status': EVIDENCE_STATUS.get(evidence.status, evidence.status),
-                'baseline': evidence.baseline,
                 'collected_at': evidence.collected_at,
                 'comprehensive_score': round(evidence.calculate_comprehensive_score(), 2)
             })
@@ -158,7 +157,6 @@ class ReportService:
             lines.append(f'  - 来源：{evidence["source"]}')
             lines.append(f'  - 标签：{", ".join(evidence["tags"]) if evidence["tags"] else "无"}')
             lines.append(f'  - 状态：{evidence["status"]}')
-            lines.append(f'  - 基准：{evidence["baseline"]}')
             lines.append(f'  - 收录时间：{evidence["collected_at"][:19].replace("T", " ")}')
             lines.append(f'  - 描述：{evidence["description"]}')
             if evidence['file_metadata']:
@@ -203,7 +201,6 @@ class ReportService:
         lines.append(f'标签        : {", ".join(evidence.tags) if evidence.tags else "无"}')
         lines.append(f'关联对象    : {evidence.related_entity_id or "无"}')
         lines.append(f'状态        : {EVIDENCE_STATUS.get(evidence.status, evidence.status)}')
-        lines.append(f'基准体系    : {evidence.baseline}')
         lines.append(f'收录时间    : {evidence.collected_at[:19].replace("T", " ")}')
         lines.append('')
         lines.append('【证据描述】')

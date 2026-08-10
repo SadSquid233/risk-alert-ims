@@ -14,6 +14,12 @@ from config.active_db import get_active_db_path, get_active_storage_path
 from services.database_manager import database_manager
 from services.entity_service import EntityService
 
+# 平台展示名（用于导入平台校验的警告信息）
+PLATFORM_NAMES = {
+    'individual': '个人版（individual）',
+    'collective': '集体版（collective）',
+}
+
 
 class DatabaseService:
     """数据库导入导出服务：始终绑定当前活动数据库"""
@@ -89,6 +95,8 @@ class DatabaseService:
             if not self._validate_database(extracted_db_path):
                 raise ValueError('数据库文件无效或缺少必要的表')
 
+            self._validate_platform(extracted_db_path)
+
             entity_count, evidence_count = self._count_records(extracted_db_path)
 
             evidence_dir = os.path.join(temp_dir, 'evidence')
@@ -106,85 +114,6 @@ class DatabaseService:
             }
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
-
-    def import_database(self, zip_path):
-        """替换当前活动数据库及对应证据目录（原“导入”语义）"""
-        if not os.path.exists(zip_path):
-            raise FileNotFoundError('文件不存在')
-
-        if not zipfile.is_zipfile(zip_path):
-            raise ValueError('不是有效的 zip 压缩包')
-
-        temp_dir = tempfile.mkdtemp(dir=self.temp_base_dir)
-        db_backup_path = None
-        old_evidence_path = None
-
-        try:
-            with zipfile.ZipFile(zip_path, 'r') as zf:
-                db_files = [f for f in zf.namelist() if f.endswith('.db') and '/' not in f]
-                if not db_files:
-                    raise ValueError('压缩包中未找到数据库文件')
-
-                zf.extractall(temp_dir)
-
-            db_filename = db_files[0]
-            extracted_db_path = os.path.join(temp_dir, db_filename)
-
-            if not self._validate_database(extracted_db_path):
-                raise ValueError('数据库文件无效或缺少必要的表')
-
-            db_backup_path = self.db_path + '.bak'
-            if os.path.exists(self.db_path):
-                shutil.copy2(self.db_path, db_backup_path)
-
-            extracted_evidence_path = os.path.join(temp_dir, 'evidence')
-            has_evidence = os.path.exists(extracted_evidence_path)
-
-            if os.path.exists(self.storage_path):
-                old_evidence_path = self.storage_path + '_old'
-                if os.path.exists(old_evidence_path):
-                    shutil.rmtree(old_evidence_path, ignore_errors=True)
-                os.rename(self.storage_path, old_evidence_path)
-
-            try:
-                if has_evidence:
-                    os.rename(extracted_evidence_path, self.storage_path)
-                else:
-                    os.makedirs(self.storage_path, exist_ok=True)
-
-                shutil.copy2(extracted_db_path, self.db_path)
-
-            except Exception:
-                if old_evidence_path and os.path.exists(old_evidence_path):
-                    if os.path.exists(self.storage_path):
-                        shutil.rmtree(self.storage_path, ignore_errors=True)
-                    os.rename(old_evidence_path, self.storage_path)
-                    old_evidence_path = None
-
-                if db_backup_path and os.path.exists(db_backup_path):
-                    shutil.copy2(db_backup_path, self.db_path)
-
-                raise
-
-            if old_evidence_path and os.path.exists(old_evidence_path):
-                shutil.rmtree(old_evidence_path, ignore_errors=True)
-                old_evidence_path = None
-
-            if db_backup_path and os.path.exists(db_backup_path):
-                os.remove(db_backup_path)
-                db_backup_path = None
-
-        finally:
-            shutil.rmtree(temp_dir, ignore_errors=True)
-
-            if old_evidence_path and os.path.exists(old_evidence_path):
-                shutil.rmtree(old_evidence_path, ignore_errors=True)
-
-            if db_backup_path and os.path.exists(db_backup_path):
-                try:
-                    os.remove(db_backup_path)
-                except OSError:
-                    pass
 
     def import_database_as_new(self, zip_path):
         """将 zip 解包后作为新库加入 data/ 目录，返回新库路径（不影响当前库）"""
@@ -208,6 +137,8 @@ class DatabaseService:
 
             if not self._validate_database(extracted_db_path):
                 raise ValueError('数据库文件无效或缺少必要的表')
+
+            self._validate_platform(extracted_db_path)
 
             # 复制库文件进 data/（遵循 individual 命名规则，自动避免重名）
             stem = os.path.splitext(db_filename)[0]
@@ -237,6 +168,7 @@ class DatabaseService:
                   已存在实体跳过、其证据并入当前库同名实体；
         证据查重：带文件证据按文件内容哈希判定重复——重复证据仍并入，
                   并记录到当前库的 duplicate_evidences 表供后期人员处理；
+                  zip 库已有的重复证据记录也一并导入（实体 ID 映射到当前库）；
         被驳回证据一并并入。
         """
         if not os.path.exists(zip_path):
@@ -257,6 +189,8 @@ class DatabaseService:
             if not self._validate_database(extracted_db_path):
                 raise ValueError('数据库文件无效或缺少必要的表')
 
+            self._validate_platform(extracted_db_path)
+
             evidence_dir = os.path.join(temp_dir, 'evidence')
             db_repo = DatabaseRepository()
             entity_service = EntityService()
@@ -267,6 +201,12 @@ class DatabaseService:
             zip_entities = [dict(r) for r in conn.execute('SELECT * FROM entities')]
             zip_evidences = [dict(r) for r in conn.execute('SELECT * FROM evidences')]
             zip_rejected = [dict(r) for r in conn.execute('SELECT * FROM rejected_evidences')]
+            # zip 库历史重复证据记录（旧格式库可能没有该表，容错跳过）
+            zip_tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'duplicate_evidences' in zip_tables:
+                zip_duplicates = [dict(r) for r in conn.execute('SELECT * FROM duplicate_evidences')]
+            else:
+                zip_duplicates = []
             conn.close()
 
             # 当前库实体索引
@@ -360,6 +300,27 @@ class DatabaseService:
                     datetime.now().isoformat()
                 ))
 
+            # 3.5 zip 库历史重复证据记录一并导入（证据 ID 并入后原样保留，仅映射实体 ID）
+            imported_duplicate_count = 0
+            for dup in zip_duplicates:
+                db_repo._execute_update('''
+                    INSERT INTO duplicate_evidences (
+                        id, imported_evidence_id, existing_evidence_id, entity_id,
+                        source, description, file_hash, imported_from, merged_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (
+                    str(uuid.uuid4()),
+                    dup.get('imported_evidence_id'),
+                    dup.get('existing_evidence_id'),
+                    id_map.get(dup.get('entity_id'), dup.get('entity_id')),
+                    dup.get('source'),
+                    dup.get('description'),
+                    dup.get('file_hash'),
+                    dup.get('imported_from'),
+                    dup.get('merged_at') or datetime.now().isoformat()
+                ))
+                imported_duplicate_count += 1
+
             # 4. 被驳回证据一并并入（保留原驳回信息）
             imported_rejected_count = 0
             for row in zip_rejected:
@@ -388,6 +349,7 @@ class DatabaseService:
                 'skipped_entity_names': skipped_entities,
                 'imported_evidence_count': imported_evidence_count,
                 'duplicate_evidence_count': len(duplicate_records),
+                'imported_duplicate_count': imported_duplicate_count,
                 'imported_rejected_count': imported_rejected_count,
             }
         finally:
@@ -412,14 +374,14 @@ class DatabaseService:
             INSERT INTO rejected_evidences (
                 id, entity_id, severity, legal_score, moral_score,
                 source, tags, related_entity_id, file_path, file_metadata, description,
-                status, baseline, collected_at, rejected_at, rejected_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                status, collected_at, rejected_at, rejected_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             data['id'], data['entity_id'], data.get('severity', 'moderate'),
             data.get('legal_score'), data.get('moral_score'),
             data.get('source'), data.get('tags', '[]'), data.get('related_entity_id'),
             data.get('file_path'), data.get('file_metadata', '{}'), data.get('description', ''),
-            data.get('status', 'pending'), data.get('baseline', 'china'),
+            data.get('status', 'pending'),
             data.get('collected_at'), data.get('rejected_at'), data.get('rejected_by')
         ))
 
@@ -434,6 +396,36 @@ class DatabaseService:
             return required.issubset(set(tables))
         except Exception:
             return False
+
+    def _detect_platform(self, db_path):
+        """检测数据库所属平台
+
+        duplicate_evidences 为个人版特征表，reviews 为集体版特征表。
+        优先按个人版特征表正向识别，避免历史遗留空 reviews 表的个人版库被误判。
+        """
+        conn = sqlite3.connect(db_path)
+        try:
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        finally:
+            conn.close()
+        if 'duplicate_evidences' in tables:
+            return 'individual'
+        if 'reviews' in tables:
+            return 'collective'
+        return 'individual'
+
+    def _validate_platform(self, db_path):
+        """校验导入库是否属于当前平台；不属于则抛出明确警告以阻止导入"""
+        detected = self._detect_platform(db_path)
+        current = settings.PRODUCT_NAME
+        if detected != current:
+            raise ValueError(
+                '该数据库属于「{}」平台（含集体版特有的 reviews 评审表），'
+                '当前程序为「{}」平台，两个平台的数据库不能互相导入，已停止导入。'.format(
+                    PLATFORM_NAMES.get(detected, detected),
+                    PLATFORM_NAMES.get(current, current)
+                )
+            )
 
     def _count_records(self, db_path):
         conn = sqlite3.connect(db_path)

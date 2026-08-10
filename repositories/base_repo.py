@@ -21,7 +21,7 @@ class BaseRepository:
             os.makedirs(db_dir)
 
     def _init_tables(self):
-        """初始化所有数据库表与默认基准（账号已全局化，不再向风险库写入账号）"""
+        """初始化风险库表结构与兼容迁移（账号已全局化，不再向风险库写入账号）"""
         create_tables(self.db_path)
 
     def _execute_query(self, query, params=None, fetch_all=False):

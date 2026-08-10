@@ -63,8 +63,7 @@ class AuthService:
                 'view_entities': True,
                 'view_evidences': True,
                 'export_report': True,
-                'manage_users': True,
-                'manage_baselines': True
+                'manage_users': True
             },
             'viewer': {
                 'create_entity': True,       # 查看员可新建风险对象
@@ -77,8 +76,7 @@ class AuthService:
                 'view_entities': True,
                 'view_evidences': True,
                 'export_report': True,
-                'manage_users': False,
-                'manage_baselines': False
+                'manage_users': False
             }
         }
         return permissions.get(role, permissions['viewer'])

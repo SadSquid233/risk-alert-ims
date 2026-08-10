@@ -349,14 +349,14 @@ class DatabaseDeleteDialog(tk.Toplevel):
 
 
 class ImportChoiceDialog(tk.Toplevel):
-    """导入方式选择：并入当前库 / 作为新库加入 / 替换当前库"""
+    """导入方式选择：并入当前库 / 作为新库加入"""
 
     def __init__(self, parent, preview_msg):
         super().__init__(parent)
         self.choice = None
 
         self.title('选择导入方式')
-        self.geometry('480x360')
+        self.geometry('480x340')
         self.resizable(False, False)
         self.transient(parent)
         self.grab_set()
@@ -368,10 +368,9 @@ class ImportChoiceDialog(tk.Toplevel):
         btn_frame.pack(pady=12)
         ttk.Button(btn_frame, text='并入当前数据库', command=lambda: self._choose('merge')).pack(fill=tk.X, padx=40, pady=2)
         ttk.Button(btn_frame, text='作为新库加入列表', command=lambda: self._choose('add')).pack(fill=tk.X, padx=40, pady=2)
-        ttk.Button(btn_frame, text='替换当前数据库', command=lambda: self._choose('replace')).pack(fill=tk.X, padx=40, pady=2)
 
         ttk.Label(self,
-                  text='并入：按昵称/真名查重，重复证据记入重复证据记录表；\n替换：覆盖当前数据库全部数据，不可恢复',
+                  text='并入：按昵称/真名查重，重复证据记入重复证据记录表；\n作为新库加入：复制入库且不覆盖任何现有库，导入后可选择切换为活动库',
                   justify=tk.LEFT, foreground='gray').pack(padx=20, pady=4)
 
     def _choose(self, choice):
@@ -645,7 +644,7 @@ class MainWindow:
             messagebox.showerror('导出失败', f'导出时出错:\n{str(e)}')
 
     def _import_database(self):
-        """导入数据库：可选择并入当前库、作为新库加入，或替换当前活动库"""
+        """导入数据库：可选择并入当前库，或作为新库加入（导入后可选切换为活动库）"""
         file_path = filedialog.askopenfilename(
             title='选择要导入的数据库压缩包',
             filetypes=[('ZIP 压缩包', '*.zip'), ('所有文件', '*.*')]
@@ -685,17 +684,20 @@ class MainWindow:
                 self._rebind_services()
                 self._reload_after_db_change(None)
                 self._show_merge_result(result)
-            elif choice == 'add':
+            else:  # add（作为新库加入）
                 new_db = self.database_service.import_database_as_new(file_path)
-                database_manager.switch_to(new_db)
-                self._rebind_services()
-                self._reload_after_db_change(f'数据库已导入为新库：{os.path.basename(new_db)}')
-            else:  # replace
-                if not messagebox.askyesno('再次确认', '真的要替换当前数据库和所有证据文件吗？此操作不可恢复！'):
-                    return
-                self.database_service.import_database(file_path)
-                self._rebind_services()
-                self._reload_after_db_change(f'数据库导入成功！\n导入来源: {preview["db_filename"]}')
+                new_name = os.path.basename(new_db)
+                if messagebox.askyesno(
+                        '切换数据库',
+                        f'数据库已导入为新库：{new_name}\n\n'
+                        '是否立即切换到该数据库？\n'
+                        '（原活动数据库会保留，可随时在「数据库」菜单中切换回来）',
+                        default=messagebox.YES):
+                    database_manager.switch_to(new_db)
+                    self._rebind_services()
+                    self._reload_after_db_change(f'数据库已导入并切换为新库：{new_name}')
+                else:
+                    messagebox.showinfo('导入完成', f'数据库已导入为新库（未切换）：{new_name}')
         except Exception as e:
             messagebox.showerror('导入失败', f'导入时出错:\n{str(e)}')
 
@@ -707,6 +709,7 @@ class MainWindow:
             f'新导入实体：{result["imported_entity_count"]} 个\n'
             f'导入证据：{result["imported_evidence_count"]} 条\n'
             f'重复证据：{result["duplicate_evidence_count"]} 条（已记录至重复证据记录表）\n'
+            f'导入历史重复记录：{result.get("imported_duplicate_count", 0)} 条\n'
             f'导入被驳回证据：{result["imported_rejected_count"]} 条\n\n'
         )
         if names:
@@ -1066,65 +1069,122 @@ class MainWindow:
                 messagebox.showerror('错误', message)
 
     def _show_rejected_panel(self):
-        # 管理员查看待定区域：展示被驳回的证据，支持恢复和永久删除
-        rejected = self.evidence_service.get_all_rejected_evidences()
-
+        # 管理员查看待定区域：被驳回证据（可恢复/永久删除）与重复证据记录（可删除）
         top = tk.Toplevel(self.root)
-        top.title('待定区域 - 驳回证据备份')
-        top.geometry('850x550')
+        top.title('待定区域')
+        top.geometry('900x580')
         top.transient(self.root)
         top.grab_set()
 
-        # 待定列表
-        frame = ttk.Frame(top)
-        frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        notebook = ttk.Notebook(top)
+        notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
-        columns = ('source', 'description', 'status', 'entity_id', 'rejected_at', 'rejected_by')
-        self.rejected_tree = ttk.Treeview(frame, columns=columns, show='headings', selectmode='browse')
+        # ===== Tab 1：被驳回证据 =====
+        rejected_tab = ttk.Frame(notebook)
+        notebook.add(rejected_tab, text='被驳回证据')
 
-        self.rejected_tree.heading('source', text='来源')
-        self.rejected_tree.heading('description', text='描述')
-        self.rejected_tree.heading('status', text='状态')
-        self.rejected_tree.heading('entity_id', text='关联对象ID')
-        self.rejected_tree.heading('rejected_at', text='驳回时间')
-        self.rejected_tree.heading('rejected_by', text='驳回人')
+        rejected = self.evidence_service.get_all_rejected_evidences()
 
-        self.rejected_tree.column('source', width=180, anchor=tk.CENTER)
-        self.rejected_tree.column('description', width=250, anchor=tk.CENTER)
-        self.rejected_tree.column('status', width=80, anchor=tk.CENTER)
-        self.rejected_tree.column('entity_id', width=120, anchor=tk.CENTER)
-        self.rejected_tree.column('rejected_at', width=160, anchor=tk.CENTER)
-        self.rejected_tree.column('rejected_by', width=100, anchor=tk.CENTER)
+        frame1 = ttk.Frame(rejected_tab)
+        frame1.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
-        scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=self.rejected_tree.yview)
-        self.rejected_tree.configure(yscrollcommand=scrollbar.set)
+        columns1 = ('source', 'description', 'status', 'entity_id', 'rejected_at', 'rejected_by')
+        self.rejected_tree = ttk.Treeview(frame1, columns=columns1, show='headings', selectmode='browse')
+        for col, text, width in [
+            ('source', '来源', 180), ('description', '描述', 250), ('status', '状态', 80),
+            ('entity_id', '关联对象ID', 120), ('rejected_at', '驳回时间', 160), ('rejected_by', '驳回人', 100)
+        ]:
+            self.rejected_tree.heading(col, text=text)
+            self.rejected_tree.column(col, width=width, anchor=tk.CENTER)
+
+        scrollbar1 = ttk.Scrollbar(frame1, orient=tk.VERTICAL, command=self.rejected_tree.yview)
+        self.rejected_tree.configure(yscrollcommand=scrollbar1.set)
         self.rejected_tree.grid(row=0, column=0, sticky='nsew')
-        scrollbar.grid(row=0, column=1, sticky='ns')
-        frame.grid_rowconfigure(0, weight=1)
-        frame.grid_columnconfigure(0, weight=1)
+        scrollbar1.grid(row=0, column=1, sticky='ns')
+        frame1.grid_rowconfigure(0, weight=1)
+        frame1.grid_columnconfigure(0, weight=1)
 
-        # 填充数据
         for item in rejected:
             desc = item.get('description', '')
             desc_display = desc[:40] + '...' if len(desc) > 40 else desc
             rejected_at = item.get('rejected_at', '')[:19].replace('T', ' ')
             self.rejected_tree.insert('', tk.END, iid=item['id'], values=(
-                item.get('source', ''),
-                desc_display,
-                item.get('status', 'pending'),
-                item.get('entity_id', ''),
-                rejected_at,
-                item.get('rejected_by', '')
+                item.get('source', ''), desc_display, item.get('status', 'pending'),
+                item.get('entity_id', ''), rejected_at, item.get('rejected_by', '')
             ))
 
-        # 操作按钮
-        btn_frame = ttk.Frame(top)
-        btn_frame.pack(fill=tk.X, padx=10, pady=5)
+        btn_frame1 = ttk.Frame(rejected_tab)
+        btn_frame1.pack(fill=tk.X, padx=5, pady=5)
+        ttk.Button(btn_frame1, text='查看详情', command=self._view_rejected_detail).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame1, text='恢复证据', command=self._restore_rejected).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame1, text='永久删除', command=self._permanent_delete_rejected).pack(side=tk.LEFT, padx=5)
 
-        ttk.Button(btn_frame, text='查看详情', command=self._view_rejected_detail).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text='恢复证据', command=self._restore_rejected).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text='永久删除', command=self._permanent_delete_rejected).pack(side=tk.LEFT, padx=5)
-        ttk.Button(btn_frame, text='关闭', command=top.destroy).pack(side=tk.RIGHT, padx=5)
+        # ===== Tab 2：重复证据记录 =====
+        dup_tab = ttk.Frame(notebook)
+        notebook.add(dup_tab, text='重复证据记录')
+
+        duplicates = self.evidence_service.get_all_duplicate_records()
+
+        frame2 = ttk.Frame(dup_tab)
+        frame2.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
+
+        columns2 = ('entity', 'imported_id', 'existing_id', 'source', 'description', 'file_hash', 'imported_from', 'merged_at')
+        self.duplicate_tree = ttk.Treeview(frame2, columns=columns2, show='headings', selectmode='browse')
+        for col, text, width in [
+            ('entity', '关联对象', 120), ('imported_id', '导入证据ID', 130), ('existing_id', '已有证据ID', 130),
+            ('source', '来源', 100), ('description', '描述', 200), ('file_hash', '文件哈希', 110),
+            ('imported_from', '导入来源', 100), ('merged_at', '合并时间', 150)
+        ]:
+            self.duplicate_tree.heading(col, text=text)
+            self.duplicate_tree.column(col, width=width, anchor=tk.CENTER)
+
+        scrollbar2 = ttk.Scrollbar(frame2, orient=tk.VERTICAL, command=self.duplicate_tree.yview)
+        self.duplicate_tree.configure(yscrollcommand=scrollbar2.set)
+        self.duplicate_tree.grid(row=0, column=0, sticky='nsew')
+        scrollbar2.grid(row=0, column=1, sticky='ns')
+        frame2.grid_rowconfigure(0, weight=1)
+        frame2.grid_columnconfigure(0, weight=1)
+
+        for rec in duplicates:
+            entity = self.entity_service.get_entity(rec.get('entity_id')) if rec.get('entity_id') else None
+            entity_display = entity.nickname if entity else rec.get('entity_id', '')
+            desc = rec.get('description', '')
+            desc_display = desc[:30] + '...' if len(desc) > 30 else desc
+            fhash = rec.get('file_hash', '')
+            fhash_display = fhash[:12] + '...' if len(fhash) > 12 else fhash
+            merged_at = rec.get('merged_at', '')[:19].replace('T', ' ')
+            self.duplicate_tree.insert('', tk.END, iid=rec['id'], values=(
+                entity_display,
+                rec.get('imported_evidence_id', ''),
+                rec.get('existing_evidence_id', ''),
+                rec.get('source', ''),
+                desc_display,
+                fhash_display,
+                rec.get('imported_from', ''),
+                merged_at
+            ))
+
+        btn_frame2 = ttk.Frame(dup_tab)
+        btn_frame2.pack(fill=tk.X, padx=5, pady=5)
+        ttk.Button(btn_frame2, text='删除记录', command=self._delete_duplicate_record).pack(side=tk.LEFT, padx=5)
+        ttk.Label(btn_frame2, text='记录为并入时发现的重复证据，处理完毕后可删除。',
+                  foreground='gray').pack(side=tk.LEFT, padx=10)
+
+        # 底部关闭按钮
+        bottom_frame = ttk.Frame(top)
+        bottom_frame.pack(fill=tk.X, padx=10, pady=5)
+        ttk.Button(bottom_frame, text='关闭', command=top.destroy).pack(side=tk.RIGHT, padx=5)
+
+    def _delete_duplicate_record(self):
+        # 删除单条重复证据记录（后期人员处理完毕后清理）
+        selection = self.duplicate_tree.selection()
+        if not selection:
+            messagebox.showwarning('提示', '请先选择一条记录')
+            return
+        if messagebox.askyesno('确认删除记录', '删除该重复证据记录后不可恢复，确定删除吗？'):
+            self.evidence_service.delete_duplicate_record(selection[0])
+            self.duplicate_tree.delete(selection[0])
+            messagebox.showinfo('成功', '记录已删除')
 
     def _view_rejected_detail(self):
         # 查看被驳回证据的详情

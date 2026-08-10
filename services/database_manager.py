@@ -79,7 +79,7 @@ class DatabaseManager:
         return self.unique_path(base_path)
 
     def create_database(self, name):
-        """创建空数据库（表结构与默认基准），返回其路径"""
+        """创建空数据库（自动建表），返回其路径"""
         db_path = self._new_db_path(name)
         create_tables(db_path)
         return db_path
@@ -104,6 +104,10 @@ class DatabaseManager:
             raise ValueError('数据库文件不存在：{}'.format(db_path))
         set_active_db_path(db_path)
         self._save_last_used(os.path.basename(db_path))
+
+    def get_active_db_path(self):
+        """当前活动数据库路径（未显式切换时为默认库）"""
+        return get_active_db_path()
 
     # ---------- 删除 ----------
     def delete_database(self, db_path):

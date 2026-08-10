@@ -12,14 +12,14 @@ class RejectedRepository(BaseRepository):
             INSERT INTO rejected_evidences (
                 id, entity_id, severity, legal_score, moral_score,
                 source, tags, related_entity_id, file_path, file_metadata, description,
-                status, baseline, collected_at, rejected_at, rejected_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                status, collected_at, rejected_at, rejected_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             evidence_row['id'], evidence_row['entity_id'], evidence_row['severity'],
             evidence_row['legal_score'], evidence_row['moral_score'],
             evidence_row['source'], evidence_row['tags'], evidence_row['related_entity_id'],
             evidence_row['file_path'], evidence_row['file_metadata'], evidence_row['description'],
-            evidence_row['status'], evidence_row['baseline'], evidence_row['collected_at'],
+            evidence_row['status'], evidence_row['collected_at'],
             rejected_at, rejected_by
         ))
 
@@ -41,14 +41,14 @@ class RejectedRepository(BaseRepository):
             INSERT INTO evidences (
                 id, entity_id, severity, legal_score, moral_score,
                 source, tags, related_entity_id, file_path, file_metadata, description,
-                status, baseline, collected_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                status, collected_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             evidence['id'], evidence['entity_id'], evidence['severity'],
             evidence['legal_score'], evidence['moral_score'],
             evidence['source'], evidence['tags'], evidence['related_entity_id'],
             evidence['file_path'], evidence['file_metadata'], evidence['description'],
-            evidence['status'], evidence['baseline'], evidence['collected_at']
+            evidence['status'], evidence['collected_at']
         ))
         # 清理待定区域
         self._execute_update('DELETE FROM rejected_evidences WHERE id = ?', (evidence_id,))
