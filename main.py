@@ -3,11 +3,42 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import ctypes
 import tkinter as tk
 from tkinter import ttk
 from services.database_manager import database_manager
 from ui.auth_window import AuthWindow
 from ui.main_window import MainWindow
+
+# 单实例互斥体句柄：保持全局引用，防止被 GC 回收导致互斥体失效
+_SINGLE_INSTANCE_MUTEX = None
+
+
+def acquire_single_instance():
+    """Windows 命名互斥体：确保程序仅允许单实例运行。
+
+    返回 True 表示当前进程获得互斥体（唯一实例，可继续启动）；
+    返回 False 表示已有实例在运行，调用方应提示并退出。
+    """
+    global _SINGLE_INSTANCE_MUTEX
+    ERROR_ALREADY_EXISTS = 183
+    mutex_name = 'Local\\RiskAlertIMS_SingleInstance'
+    handle = ctypes.windll.kernel32.CreateMutexW(None, False, mutex_name)
+    if ctypes.windll.kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+        ctypes.windll.kernel32.CloseHandle(handle)
+        return False
+    _SINGLE_INSTANCE_MUTEX = handle
+    return True
+
+
+def show_already_running():
+    """提示程序已在运行（使用 Windows 原生消息框，避免重复创建 Tk 界面）"""
+    ctypes.windll.user32.MessageBoxW(
+        None,
+        '程序已在运行中，请勿重复启动。\n如需切换数据库请在已打开的程序内操作。',
+        '风险警示信息管理系统',
+        0x40  # MB_OK | MB_ICONINFORMATION
+    )
 
 
 class App:
@@ -55,6 +86,10 @@ class App:
 
 
 if __name__ == '__main__':
+    # 单实例保护：已有实例在运行则提示并退出，避免多开并发修改同一数据库
+    if sys.platform == 'win32' and not acquire_single_instance():
+        show_already_running()
+        sys.exit(0)
     try:
         app = App()
         app.run()
