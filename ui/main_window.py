@@ -1398,6 +1398,167 @@ class EntityDialog:
         self.top.destroy()
 
 
+class ScoreSlider(tk.Canvas):
+    """基于 Canvas 的评分滑块：轨道、滑块、刻度完全对齐，支持点击轨道/数字/拖动"""
+
+    TRACK_LEFT = 15       # 轨道左端 x
+    TRACK_RIGHT = 285     # 轨道右端 x
+    TRACK_Y = 10          # 轨道中线 y
+    TRACK_HEIGHT = 4      # 轨道高度
+    THUMB_WIDTH = 14      # 滑块手柄宽度（减小）
+    THUMB_HEIGHT = 7      # 滑块手柄高度（减小，±7）
+    TICK_TOP = 3          # 刻度线顶端 y
+    TICK_BOTTOM = 17      # 刻度线底端 y
+    NUMBER_Y = 28         # 刻度数字 y
+    NUMBER_FONT_SIZE = 12 # 数字字体（增大）
+
+    def __init__(self, parent, variable, command=None, state='normal', **kwargs):
+        # 安全获取父容器背景色（ttk组件cget可能返回空字符串）
+        bg = kwargs.pop('background', None)
+        if not bg:
+            try:
+                bg = parent.cget('background')
+            except tk.TclError:
+                bg = ''
+            if not bg:
+                bg = parent.tk.call('ttk::style', 'lookup', parent.winfo_class(), 'background')
+            if not bg or bg == '':
+                bg = 'SystemButtonFace'  # Windows默认窗口背景
+        super().__init__(parent, width=300, height=44, highlightthickness=0, background=bg)
+        self._var = variable
+        self._command = command
+        self._enabled = (state == 'normal')
+        self._dragging = False
+
+        # 绘制所有元素
+        self._draw()
+
+        # 绑定事件
+        self.bind('<Button-1>', self._on_click)
+        self.bind('<B1-Motion>', self._on_drag)
+        self.bind('<ButtonRelease-1>', self._on_release)
+        self.bind('<Configure>', lambda e: self._draw())
+
+    # ---------- 绘制 ----------
+    def _draw(self):
+        self.delete('all')
+        w = self.winfo_width() or 300
+        # 自适应宽度
+        if w < 280:
+            return
+
+        self.TRACK_LEFT = 15
+        self.TRACK_RIGHT = w - 15
+        track_width = self.TRACK_RIGHT - self.TRACK_LEFT
+
+        # 1. 绘制轨道
+        self.create_rectangle(
+            self.TRACK_LEFT, self.TRACK_Y - self.TRACK_HEIGHT // 2,
+            self.TRACK_RIGHT, self.TRACK_Y + self.TRACK_HEIGHT // 2,
+            fill='#CCCCCC', outline='#BBBBBB'
+        )
+
+        # 2. 绘制刻度线（每整数1条长刻度，中间0.5刻度短线）
+        for i in range(21):  # 0.0 到 10.0，步长0.5
+            val = i * 0.5
+            x = self._value_to_x(val)
+            if i % 2 == 0:
+                # 整刻度：长线+数字
+                self.create_line(x, self.TICK_TOP, x, self.TICK_BOTTOM, fill='#888888', width=1)
+                num = int(val)
+                self.create_text(x, self.NUMBER_Y, text=str(num),
+                                 fill='#333333', font=('Microsoft YaHei', self.NUMBER_FONT_SIZE))
+            else:
+                # 半刻度：短线
+                self.create_line(x, self.TRACK_Y - 2, x, self.TRACK_Y + 2,
+                                 fill='#AAAAAA', width=1)
+
+        # 3. 绘制已选中区域（轨道左侧到滑块位置）
+        val = self._var.get()
+        thumb_x = self._value_to_x(val)
+        self.create_rectangle(
+            self.TRACK_LEFT, self.TRACK_Y - self.TRACK_HEIGHT // 2,
+            thumb_x, self.TRACK_Y + self.TRACK_HEIGHT // 2,
+            fill='#4A90D9', outline='#4A90D9'
+        )
+
+        # 4. 绘制滑块手柄
+        half = self.THUMB_WIDTH // 2
+        self.create_rectangle(
+            thumb_x - half, self.TRACK_Y - self.THUMB_HEIGHT,
+            thumb_x + half, self.TRACK_Y + self.THUMB_HEIGHT,
+            fill='#2C6CB5', outline='#1F4E8C', tags='thumb'
+        )
+
+    # ---------- 坐标转换 ----------
+    def _value_to_x(self, val):
+        """评分值 → Canvas x 坐标"""
+        track_width = self.TRACK_RIGHT - self.TRACK_LEFT
+        ratio = max(0.0, min(1.0, val / 10.0))
+        return self.TRACK_LEFT + ratio * track_width
+
+    def _x_to_value(self, x):
+        """Canvas x 坐标 → 评分值（snap 到 0.1）"""
+        track_width = self.TRACK_RIGHT - self.TRACK_LEFT
+        ratio = max(0.0, min(1.0, (x - self.TRACK_LEFT) / track_width))
+        raw = ratio * 10.0
+        return round(raw * 10) / 10.0
+
+    def _x_to_int(self, x):
+        """Canvas x 坐标 → 最近整数评分"""
+        track_width = self.TRACK_RIGHT - self.TRACK_LEFT
+        ratio = max(0.0, min(1.0, (x - self.TRACK_LEFT) / track_width))
+        return int(round(ratio * 10))
+
+    # ---------- 事件处理 ----------
+    def _on_click(self, event):
+        if not self._enabled:
+            return
+        x = event.x
+        # 点击数字区域（y 较大）→ 设置整数
+        if event.y >= self.NUMBER_Y - 4:
+            val = self._x_to_int(x)
+            self._set_value(float(val))
+            self._dragging = False
+            return
+        # 点击轨道区域 → 按位置设置，snap 到 0.1
+        val = self._x_to_value(x)
+        self._dragging = True
+        self._set_value(val)
+
+    def _on_drag(self, event):
+        if not self._enabled or not self._dragging:
+            return
+        val = self._x_to_value(event.x)
+        self._set_value(val)
+
+    def _on_release(self, event):
+        self._dragging = False
+
+    def _set_value(self, val):
+        """设置滑块值并触发回调"""
+        val = round(max(0.0, min(10.0, val)) * 10) / 10.0
+        self._var.set(val)
+        self._draw()
+        if self._command:
+            self._command(val)
+
+    def set_value(self, val):
+        """外部设置值（不触发回调循环）"""
+        val = round(max(0.0, min(10.0, float(val))) * 10) / 10.0
+        self._var.set(val)
+        self._draw()
+
+    def configure_state(self, state):
+        """设置启用/禁用状态"""
+        self._enabled = (state == 'normal')
+        if self._enabled:
+            self.config(cursor='hand2')
+        else:
+            self.config(cursor='arrow')
+        self._draw()
+
+
 class EvidenceDialog:
     def __init__(self, parent, main_window, mode='create', entity_id=None, evidence_id=None):
         self.parent = parent
@@ -1428,27 +1589,25 @@ class EvidenceDialog:
                                                values=list(SEVERITY_LEVELS.values()), width=25, state='readonly')
         self.severity_combobox.grid(row=0, column=1, sticky='w', pady=5)
 
-        # 法律评分：滑块（0 表示未评分，步进 0.1，1-10 分段）
+        # 法律评分：Canvas 自绘滑块（点击轨道/数字/拖动，0.1步进）
         tk.Label(form_frame, text='法律评分(1-10)：', width=15, anchor='w').grid(row=1, column=0, sticky='w', pady=5)
         self.legal_score_var = tk.DoubleVar(value=0)
-        self.legal_score_value = tk.StringVar(value='未评分')
-        self.legal_score_scale = ttk.Scale(form_frame, from_=0, to=10, variable=self.legal_score_var,
-                                           command=lambda v: self._on_score_change(self.legal_score_var, self.legal_score_value, v),
-                                           state='normal' if self.is_admin else 'disabled')
-        self.legal_score_scale.grid(row=1, column=1, sticky='w', pady=5)
-        ttk.Label(form_frame, textvariable=self.legal_score_value, width=8).grid(row=1, column=2, sticky='w', pady=5)
-        self._draw_score_scale(form_frame, 2)
+        self.legal_score_value = tk.StringVar(value='0')
+        self.legal_slider = ScoreSlider(form_frame, variable=self.legal_score_var,
+                                         command=lambda v: self._on_score_change(self.legal_score_value, v),
+                                         state='normal' if self.is_admin else 'disabled')
+        self.legal_slider.grid(row=1, column=1, sticky='w', pady=5)
+        ttk.Label(form_frame, textvariable=self.legal_score_value, width=6).grid(row=1, column=2, sticky='w', pady=5)
 
-        # 道德评分：滑块（0 表示未评分，步进 0.1，1-10 分段）
+        # 道德评分：Canvas 自绘滑块（点击轨道/数字/拖动，0.1步进）
         tk.Label(form_frame, text='道德评分(1-10)：', width=15, anchor='w').grid(row=3, column=0, sticky='w', pady=5)
         self.moral_score_var = tk.DoubleVar(value=0)
-        self.moral_score_value = tk.StringVar(value='未评分')
-        self.moral_score_scale = ttk.Scale(form_frame, from_=0, to=10, variable=self.moral_score_var,
-                                           command=lambda v: self._on_score_change(self.moral_score_var, self.moral_score_value, v),
-                                           state='normal' if self.is_admin else 'disabled')
-        self.moral_score_scale.grid(row=3, column=1, sticky='w', pady=5)
-        ttk.Label(form_frame, textvariable=self.moral_score_value, width=8).grid(row=3, column=2, sticky='w', pady=5)
-        self._draw_score_scale(form_frame, 4)
+        self.moral_score_value = tk.StringVar(value='0')
+        self.moral_slider = ScoreSlider(form_frame, variable=self.moral_score_var,
+                                         command=lambda v: self._on_score_change(self.moral_score_value, v),
+                                         state='normal' if self.is_admin else 'disabled')
+        self.moral_slider.grid(row=3, column=1, sticky='w', pady=5)
+        ttk.Label(form_frame, textvariable=self.moral_score_value, width=6).grid(row=3, column=2, sticky='w', pady=5)
 
         tk.Label(form_frame, text='来源：', width=15, anchor='w').grid(row=5, column=0, sticky='w', pady=5)
         self.source_entry = ttk.Entry(form_frame, width=30)
@@ -1488,30 +1647,19 @@ class EvidenceDialog:
         ttk.Button(btn_frame, text='确定', command=self._save).pack(side=tk.RIGHT, padx=5)
         ttk.Button(btn_frame, text='取消', command=self.top.destroy).pack(side=tk.RIGHT, padx=5)
 
-    def _draw_score_scale(self, parent, row):
-        """绘制评分滑块下方的 1-10 分段刻度（0 标注为未评分）"""
-        canvas = tk.Canvas(parent, width=280, height=18, highlightthickness=0)
-        canvas.grid(row=row, column=1, sticky='w', pady=(0, 4))
-        pad = 10  # 两端内缩，与滑块滑块柄位置对齐
-        for i in range(11):
-            x = pad + (280 - 2 * pad) * i / 10
-            canvas.create_line(x, 0, x, 4, fill='#888888')
-            if i == 0:
-                canvas.create_text(x, 6, text='未评分', anchor='n', fill='#888888', font=('Microsoft YaHei', 7))
-            else:
-                canvas.create_text(x, 6, text=str(i), anchor='n', fill='#888888', font=('Microsoft YaHei', 7))
-
-    def _on_score_change(self, var, value_label, raw):
-        """滑块回调：步进锁定 0.1，并同步显示当前值"""
+    def _on_score_change(self, value_label, raw):
+        """滑块回调：同步显示当前值"""
         val = round(float(raw), 1)
-        if abs(var.get() - val) > 1e-9:
-            var.set(val)
         value_label.set(self._format_score(val))
 
     def _format_score(self, val):
-        if val is None or val <= 0:
-            return '未评分'
-        return '{}'.format(int(val)) if val == int(val) else '{:.1f}'.format(val)
+        """格式化评分显示：0显示为'0'，正数显示实际值"""
+        if val is None:
+            return '0'
+        val = float(val)
+        if val == int(val):
+            return str(int(val))
+        return '{:.1f}'.format(val)
 
     def _load_evidence_data(self):
         evidence = self.evidence_service.get_evidence(self.evidence_id)
@@ -1519,11 +1667,11 @@ class EvidenceDialog:
             self.severity_var.set(SEVERITY_LEVELS.get(evidence.severity, evidence.severity))
 
             legal_val = evidence.legal_score if evidence.legal_score is not None else 0
-            self.legal_score_var.set(legal_val)
+            self.legal_slider.set_value(legal_val)
             self.legal_score_value.set(self._format_score(legal_val))
 
             moral_val = evidence.moral_score if evidence.moral_score is not None else 0
-            self.moral_score_var.set(moral_val)
+            self.moral_slider.set_value(moral_val)
             self.moral_score_value.set(self._format_score(moral_val))
 
             self.source_entry.insert(0, evidence.source)
@@ -1615,10 +1763,9 @@ class EvidenceDialog:
                 'description': description,
                 'file_path': file_path,
             }
-            if legal_score is not None:
-                update_data['legal_score'] = legal_score
-            if moral_score is not None:
-                update_data['moral_score'] = moral_score
+            # 评分字段始终更新（0表示清除评分，保存为None）
+            update_data['legal_score'] = legal_score
+            update_data['moral_score'] = moral_score
 
             self.evidence_service.update_evidence(evidence_id=self.evidence_id, **update_data)
             messagebox.showinfo('成功', '证据更新成功')
