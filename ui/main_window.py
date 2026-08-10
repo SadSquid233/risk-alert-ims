@@ -978,7 +978,7 @@ class MainWindow:
             if evidence:
                 # 构建详情信息文本
                 info = f'严重程度: {SEVERITY_LEVELS.get(evidence.severity, evidence.severity)}\n'
-                info += f'来源: {evidence.source}\n'
+                info += f'来源: {evidence.source or "未填写"}\n'
                 info += f'状态: {EVIDENCE_STATUS.get(evidence.status, evidence.status)}\n'
                 info += f'收录时间: {evidence.collected_at[:19].replace("T", " ") if evidence.collected_at else "未知"}\n'
                 info += f'法律评分: {evidence.legal_score if evidence.legal_score is not None else "null"}\n'
@@ -1201,7 +1201,7 @@ class MainWindow:
         if not evidence:
             return
 
-        info = f'证据来源: {evidence["source"]}\n'
+        info = f'证据来源: {evidence["source"] or "未填写"}\n'
         info += f'证据描述: {evidence["description"][:80]}...\n' if evidence["description"] and len(evidence["description"]) > 80 else f'证据描述: {evidence["description"] or "未提供"}\n'
         info += f'法律评分: {evidence["legal_score"] if evidence["legal_score"] is not None else "null"}\n'
         info += f'道德评分: {evidence["moral_score"] if evidence["moral_score"] is not None else "null"}\n'
@@ -1545,8 +1545,8 @@ class EvidenceDialog:
 
         tags = [t.strip() for t in tags_input.split(',')] if tags_input else []
 
-        if not severity_display or not source:
-            messagebox.showwarning('提示', '请填写必填字段（严重程度和来源）')
+        if not severity_display:
+            messagebox.showwarning('提示', '请选择严重程度')
             return
 
         severity = next(k for k, v in SEVERITY_LEVELS.items() if v == severity_display)

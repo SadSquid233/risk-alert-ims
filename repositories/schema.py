@@ -31,7 +31,7 @@ SCHEMA_DDL = [
         severity TEXT DEFAULT 'moderate',
         legal_score REAL,
         moral_score REAL,
-        source TEXT NOT NULL,
+        source TEXT,
         tags TEXT DEFAULT '[]',
         related_entity_id TEXT,
         file_path TEXT,
@@ -61,7 +61,7 @@ SCHEMA_DDL = [
         severity TEXT DEFAULT 'moderate',
         legal_score REAL,
         moral_score REAL,
-        source TEXT NOT NULL,
+        source TEXT,
         tags TEXT DEFAULT '[]',
         related_entity_id TEXT,
         file_path TEXT,
@@ -91,12 +91,53 @@ SCHEMA_DDL = [
 
 
 def create_tables(db_path):
-    """初始化风险数据库表结构（不写入任何账号）"""
+    """初始化风险数据库表结构（不写入任何账号）
+
+    旧库自动迁移：evidences / rejected_evidences 的 source 列改为可空（重建表复制数据）。
+    """
     conn = sqlite3.connect(db_path)
     try:
         cursor = conn.cursor()
         for ddl in SCHEMA_DDL:
             cursor.execute(ddl)
+        for table in ('evidences', 'rejected_evidences'):
+            if _source_is_not_null(cursor, table):
+                _rebuild_table(cursor, table)
         conn.commit()
     finally:
         conn.close()
+
+
+def _source_is_not_null(cursor, table):
+    """检查指定表的 source 列是否为 NOT NULL（PRAGMA 判定，比匹配建表 SQL 文本可靠）"""
+    for col in cursor.execute('PRAGMA table_info({})'.format(table)).fetchall():
+        # 列信息: (cid, name, type, notnull, dflt_value, pk)
+        if col[1] == 'source' and col[3] == 1:
+            return True
+    return False
+
+
+def _rebuild_table(cursor, table):
+    """按新 DDL（source 可空）重建表并复制数据
+
+    仅复制新旧表共有的列：旧库可能存在当前 schema 已移除的遗留列
+    （如 reviewer_scores），该列数据一并丢弃。
+    """
+    ddl = next(
+        (s.strip() for s in SCHEMA_DDL
+         if 'CREATE TABLE IF NOT EXISTS {} ('.format(table) in s),
+        None
+    )
+    if not ddl:
+        return
+    tmp = table + '_tmp'
+    cursor.execute(ddl.replace(
+        'CREATE TABLE IF NOT EXISTS {} ('.format(table),
+        'CREATE TABLE IF NOT EXISTS {} ('.format(tmp)
+    ))
+    old_cols = [col[1] for col in cursor.execute('PRAGMA table_info({})'.format(table)).fetchall()]
+    new_cols = [col[1] for col in cursor.execute('PRAGMA table_info({})'.format(tmp)).fetchall()]
+    col_list = ', '.join(c for c in old_cols if c in new_cols)
+    cursor.execute('INSERT INTO {} ({}) SELECT {} FROM {}'.format(tmp, col_list, col_list, table))
+    cursor.execute('DROP TABLE {}'.format(table))
+    cursor.execute('ALTER TABLE {} RENAME TO {}'.format(tmp, table))
