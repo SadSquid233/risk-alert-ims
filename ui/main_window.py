@@ -1410,7 +1410,7 @@ class EvidenceDialog:
 
         self.top = tk.Toplevel(parent)
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
-        self.top.geometry('500x500')
+        self.top.geometry('500x580')
         self.top.resizable(False, False)
 
         self._create_widgets()
@@ -1428,33 +1428,45 @@ class EvidenceDialog:
                                                values=list(SEVERITY_LEVELS.values()), width=25, state='readonly')
         self.severity_combobox.grid(row=0, column=1, sticky='w', pady=5)
 
+        # 法律评分：滑块（0 表示未评分，步进 0.1，1-10 分段）
         tk.Label(form_frame, text='法律评分(1-10)：', width=15, anchor='w').grid(row=1, column=0, sticky='w', pady=5)
-        self.legal_score_entry = ttk.Entry(form_frame, width=10,
+        self.legal_score_var = tk.DoubleVar(value=0)
+        self.legal_score_value = tk.StringVar(value='未评分')
+        self.legal_score_scale = ttk.Scale(form_frame, from_=0, to=10, variable=self.legal_score_var,
+                                           command=lambda v: self._on_score_change(self.legal_score_var, self.legal_score_value, v),
                                            state='normal' if self.is_admin else 'disabled')
-        self.legal_score_entry.grid(row=1, column=1, sticky='w', pady=5)
+        self.legal_score_scale.grid(row=1, column=1, sticky='w', pady=5)
+        ttk.Label(form_frame, textvariable=self.legal_score_value, width=8).grid(row=1, column=2, sticky='w', pady=5)
+        self._draw_score_scale(form_frame, 2)
 
-        tk.Label(form_frame, text='道德评分(1-10)：', width=15, anchor='w').grid(row=2, column=0, sticky='w', pady=5)
-        self.moral_score_entry = ttk.Entry(form_frame, width=10,
+        # 道德评分：滑块（0 表示未评分，步进 0.1，1-10 分段）
+        tk.Label(form_frame, text='道德评分(1-10)：', width=15, anchor='w').grid(row=3, column=0, sticky='w', pady=5)
+        self.moral_score_var = tk.DoubleVar(value=0)
+        self.moral_score_value = tk.StringVar(value='未评分')
+        self.moral_score_scale = ttk.Scale(form_frame, from_=0, to=10, variable=self.moral_score_var,
+                                           command=lambda v: self._on_score_change(self.moral_score_var, self.moral_score_value, v),
                                            state='normal' if self.is_admin else 'disabled')
-        self.moral_score_entry.grid(row=2, column=1, sticky='w', pady=5)
+        self.moral_score_scale.grid(row=3, column=1, sticky='w', pady=5)
+        ttk.Label(form_frame, textvariable=self.moral_score_value, width=8).grid(row=3, column=2, sticky='w', pady=5)
+        self._draw_score_scale(form_frame, 4)
 
-        tk.Label(form_frame, text='来源：', width=15, anchor='w').grid(row=3, column=0, sticky='w', pady=5)
+        tk.Label(form_frame, text='来源：', width=15, anchor='w').grid(row=5, column=0, sticky='w', pady=5)
         self.source_entry = ttk.Entry(form_frame, width=30)
-        self.source_entry.grid(row=3, column=1, sticky='w', pady=5)
+        self.source_entry.grid(row=5, column=1, sticky='w', pady=5)
 
-        tk.Label(form_frame, text='标签：', width=15, anchor='w').grid(row=4, column=0, sticky='w', pady=5)
+        tk.Label(form_frame, text='标签：', width=15, anchor='w').grid(row=6, column=0, sticky='w', pady=5)
         self.tags_entry = ttk.Entry(form_frame, width=30)
-        self.tags_entry.grid(row=4, column=1, sticky='w', pady=5)
-        ttk.Label(form_frame, text='(多个标签用逗号分隔)').grid(row=5, column=1, sticky='w', pady=2)
+        self.tags_entry.grid(row=6, column=1, sticky='w', pady=5)
+        ttk.Label(form_frame, text='(多个标签用逗号分隔)').grid(row=7, column=1, sticky='w', pady=2)
 
-        tk.Label(form_frame, text='描述：', width=15, anchor='w').grid(row=6, column=0, sticky='nw', pady=5)
+        tk.Label(form_frame, text='描述：', width=15, anchor='w').grid(row=8, column=0, sticky='nw', pady=5)
         self.description_text = tk.Text(form_frame, width=30, height=6)
-        self.description_text.grid(row=6, column=1, sticky='w', pady=5)
+        self.description_text.grid(row=8, column=1, sticky='w', pady=5)
 
         # 文件上传区域
-        tk.Label(form_frame, text='证据文件：', width=15, anchor='w').grid(row=7, column=0, sticky='w', pady=5)
+        tk.Label(form_frame, text='证据文件：', width=15, anchor='w').grid(row=9, column=0, sticky='w', pady=5)
         file_frame = ttk.Frame(form_frame)
-        file_frame.grid(row=7, column=1, pady=5, sticky='w')
+        file_frame.grid(row=9, column=1, pady=5, sticky='w')
 
         self.file_path_var = tk.StringVar()
         self.file_label = ttk.Label(file_frame, textvariable=self.file_path_var, width=22)
@@ -1464,7 +1476,7 @@ class EvidenceDialog:
 
         # 编辑模式下显示已有文件信息
         self.existing_file_frame = ttk.Frame(form_frame)
-        self.existing_file_frame.grid(row=8, column=1, pady=2, sticky='w')
+        self.existing_file_frame.grid(row=10, column=1, pady=2, sticky='w')
         self.existing_file_label = ttk.Label(self.existing_file_frame, text='')
         self.existing_file_label.pack(side=tk.LEFT)
         ttk.Button(self.existing_file_frame, text='查看文件', command=self._view_file).pack(side=tk.LEFT, padx=5)
@@ -1476,22 +1488,43 @@ class EvidenceDialog:
         ttk.Button(btn_frame, text='确定', command=self._save).pack(side=tk.RIGHT, padx=5)
         ttk.Button(btn_frame, text='取消', command=self.top.destroy).pack(side=tk.RIGHT, padx=5)
 
+    def _draw_score_scale(self, parent, row):
+        """绘制评分滑块下方的 1-10 分段刻度（0 标注为未评分）"""
+        canvas = tk.Canvas(parent, width=280, height=18, highlightthickness=0)
+        canvas.grid(row=row, column=1, sticky='w', pady=(0, 4))
+        pad = 10  # 两端内缩，与滑块滑块柄位置对齐
+        for i in range(11):
+            x = pad + (280 - 2 * pad) * i / 10
+            canvas.create_line(x, 0, x, 4, fill='#888888')
+            if i == 0:
+                canvas.create_text(x, 6, text='未评分', anchor='n', fill='#888888', font=('Microsoft YaHei', 7))
+            else:
+                canvas.create_text(x, 6, text=str(i), anchor='n', fill='#888888', font=('Microsoft YaHei', 7))
+
+    def _on_score_change(self, var, value_label, raw):
+        """滑块回调：步进锁定 0.1，并同步显示当前值"""
+        val = round(float(raw), 1)
+        if abs(var.get() - val) > 1e-9:
+            var.set(val)
+        value_label.set(self._format_score(val))
+
+    def _format_score(self, val):
+        if val is None or val <= 0:
+            return '未评分'
+        return '{}'.format(int(val)) if val == int(val) else '{:.1f}'.format(val)
+
     def _load_evidence_data(self):
         evidence = self.evidence_service.get_evidence(self.evidence_id)
         if evidence:
             self.severity_var.set(SEVERITY_LEVELS.get(evidence.severity, evidence.severity))
 
-            self.legal_score_entry.config(state='normal')
-            self.legal_score_entry.delete(0, tk.END)
-            self.legal_score_entry.insert(0, str(evidence.legal_score) if evidence.legal_score is not None else '')
-            if not self.is_admin:
-                self.legal_score_entry.config(state='disabled')
+            legal_val = evidence.legal_score if evidence.legal_score is not None else 0
+            self.legal_score_var.set(legal_val)
+            self.legal_score_value.set(self._format_score(legal_val))
 
-            self.moral_score_entry.config(state='normal')
-            self.moral_score_entry.delete(0, tk.END)
-            self.moral_score_entry.insert(0, str(evidence.moral_score) if evidence.moral_score is not None else '')
-            if not self.is_admin:
-                self.moral_score_entry.config(state='disabled')
+            moral_val = evidence.moral_score if evidence.moral_score is not None else 0
+            self.moral_score_var.set(moral_val)
+            self.moral_score_value.set(self._format_score(moral_val))
 
             self.source_entry.insert(0, evidence.source)
             if evidence.tags:
@@ -1555,27 +1588,12 @@ class EvidenceDialog:
         legal_score = None
         moral_score = None
         if self.is_admin:
-            legal_input = self.legal_score_entry.get().strip()
-            if legal_input:
-                try:
-                    legal_score = float(legal_input)
-                except ValueError:
-                    messagebox.showwarning('提示', '法律评分必须是数字')
-                    return
-                if legal_score < 1 or legal_score > 10:
-                    messagebox.showwarning('提示', '法律评分必须在1-10之间')
-                    return
+            # 滑块取值（0 表示未评分）
+            legal_val = round(self.legal_score_var.get(), 1)
+            legal_score = None if legal_val <= 0 else legal_val
 
-            moral_input = self.moral_score_entry.get().strip()
-            if moral_input:
-                try:
-                    moral_score = float(moral_input)
-                except ValueError:
-                    messagebox.showwarning('提示', '道德评分必须是数字')
-                    return
-                if moral_score < 1 or moral_score > 10:
-                    messagebox.showwarning('提示', '道德评分必须在1-10之间')
-                    return
+            moral_val = round(self.moral_score_var.get(), 1)
+            moral_score = None if moral_val <= 0 else moral_val
 
         if self.mode == 'create':
             self.evidence_service.create_evidence(
