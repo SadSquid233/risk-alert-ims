@@ -62,6 +62,15 @@ SEVERITY_LEVELS = {
     'critical': '极严重'
 }
 
+# 严重程度权重：单条证据综合评分 = (法律+道德)/2 × 对应权重
+# 与威胁等级阈值匹配：一条极严重满分证据 → 30 分（极高风险）
+SEVERITY_WEIGHTS = {
+    'minor': 1.0,
+    'moderate': 1.5,
+    'severe': 2.0,
+    'critical': 3.0
+}
+
 ENTITY_TYPES = {
     'individual': '个人',
     'organization': '组织',

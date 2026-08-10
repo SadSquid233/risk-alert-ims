@@ -97,7 +97,8 @@ class EntityService:
         if not entity:
             return None, '实体不存在'
 
-        evidences = self.db_repo.get_evidences_by_entity_id(entity_id)
+        # 实体评级仅统计已审核通过的证据（待审核/已归档不计入）
+        evidences = self.db_repo.get_evidences_by_entity_id(entity_id, status='approved')
         threat_level = self.risk_calculator.calculate_entity_threat_level(evidences)
         entity.threat_level = threat_level
         self.db_repo.update_entity(entity)

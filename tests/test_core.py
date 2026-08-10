@@ -202,9 +202,10 @@ class TestCore:
                 moral_score=7,
             )
             score1 = evidence1.calculate_comprehensive_score()
-            assert score1 > 0, '综合评分计算失败'
-            self.log_result('证据综合评分测试', True, f'评分：{score1:.2f}')
-            
+            # 严重程度权重：severe=2.0，(8+7)/2 × 2.0 = 15
+            assert abs(score1 - 15.0) < 0.01, f'严重程度权重未生效：评分={score1}'
+            self.log_result('证据综合评分测试', True, f'评分：{score1:.2f}（含严重程度权重）')
+
             evidence2 = Evidence(
                 entity_id='test',
                 source='test',
@@ -213,10 +214,37 @@ class TestCore:
                 legal_score=10,
                 moral_score=10,
             )
-            
+
             threat_level = self.risk_calculator.calculate_entity_threat_level([evidence1, evidence2])
             assert threat_level in THREAT_LEVELS, '威胁级别计算失败'
             self.log_result('威胁级别计算测试', True, f'威胁级别：{THREAT_LEVELS[threat_level]}')
+
+            # 用户场景：单条极严重满分证据 → 极高风险
+            critical_only = self.risk_calculator.calculate_entity_threat_level([evidence2])
+            assert critical_only == 'critical', f'单条极严重满分证据评级错误：{critical_only}'
+            self.log_result('极严重单证据评级测试', True, f'单条极严重满分证据 → {THREAT_LEVELS[critical_only]}')
+
+            # 最高证据保底：低分极严重证据不被总分区间拉低
+            low_critical = Evidence(
+                entity_id='test', source='test', severity='critical',
+                legal_score=1, moral_score=1,
+            )
+            guarded = self.risk_calculator.calculate_entity_threat_level([low_critical])
+            assert guarded == 'critical', f'最高证据保底未生效：{guarded}'
+            self.log_result('最高证据保底测试', True, f'低分极严重证据 → {THREAT_LEVELS[guarded]}')
+
+            # 多条低严重度证据不拉平 severe 证据
+            minor1 = Evidence(entity_id='test', source='test', severity='minor', legal_score=3, moral_score=2)
+            minor2 = Evidence(entity_id='test', source='test', severity='minor', legal_score=2, moral_score=3)
+            mixed = self.risk_calculator.calculate_entity_threat_level([minor1, minor2, evidence1])
+            assert mixed == 'high', f'低严重度证据拉平评级：{mixed}'
+            self.log_result('多证据保底测试', True, f'两条轻微+一条严重 → {THREAT_LEVELS[mixed]}')
+
+            # 未录入评分与空证据
+            no_score = Evidence(entity_id='test', source='test', severity='critical')
+            assert no_score.calculate_comprehensive_score() == 0, '无评分证据应计 0 分'
+            assert self.risk_calculator.calculate_entity_threat_level([]) == 'unrated', '无证据应未评级'
+            self.log_result('边界情况测试', True, '无评分证据计 0 分，空证据未评级')
         except AssertionError as e:
             self.log_result('风险计算测试', False, str(e))
         except Exception as e:

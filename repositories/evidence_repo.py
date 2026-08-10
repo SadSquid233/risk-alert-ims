@@ -6,11 +6,15 @@ from repositories.base_repo import BaseRepository
 class EvidenceRepository(BaseRepository):
     """Evidence（证据）数据库操作"""
 
-    def get_evidences_by_entity_id(self, entity_id):
-        rows = self._execute_query(
-            'SELECT * FROM evidences WHERE entity_id = ? ORDER BY collected_at DESC',
-            (entity_id,), fetch_all=True
-        )
+    def get_evidences_by_entity_id(self, entity_id, status=None):
+        # status 为 None 时返回该实体的全部证据（UI 展示用）
+        query = 'SELECT * FROM evidences WHERE entity_id = ?'
+        params = [entity_id]
+        if status:
+            query += ' AND status = ?'
+            params.append(status)
+        query += ' ORDER BY collected_at DESC'
+        rows = self._execute_query(query, params, fetch_all=True)
         return [Evidence.from_dict(dict(row)) for row in rows]
 
     def get_evidence_by_id(self, evidence_id):

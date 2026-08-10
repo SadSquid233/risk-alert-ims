@@ -14,7 +14,8 @@ class EvidenceService:
     def create_evidence(self, entity_id, source, description, severity='moderate',
                         legal_score=None, moral_score=None,
                         tags=None, related_entity_id=None, file_path=None,
-                        status='pending'):
+                        status='approved'):
+        # individual 版无审核环节：上传证据默认直接审核通过（approved）
         evidence = Evidence(
             entity_id=entity_id,
             source=source,
@@ -83,9 +84,8 @@ class EvidenceService:
                     'hash': file_metadata['hash']
                 }
 
-        if 'status' not in kwargs:
-            # 未显式指定状态时，编辑后重置为待审核
-            evidence.status = 'pending'
+        if 'status' in kwargs:
+            evidence.status = kwargs['status']
 
         self.db_repo.update_evidence(evidence)
         self.entity_service.refresh_threat_level(evidence.entity_id)

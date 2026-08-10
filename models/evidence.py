@@ -1,6 +1,8 @@
 import uuid
 from datetime import datetime
 
+from config.settings import SEVERITY_WEIGHTS
+
 
 class Evidence:
     def __init__(self, entity_id, source, description=None, severity='moderate', legal_score=None, moral_score=None,
@@ -21,9 +23,13 @@ class Evidence:
         self.collected_at = collected_at or datetime.now().isoformat()
 
     def calculate_comprehensive_score(self):
-        # 综合评分 = (法律评分 + 道德评分) / 2
+        # 综合评分 = (法律评分 + 道德评分) / 2 × 严重程度权重
+        # 未录入法律/道德评分时评分为 0
         scores = [s for s in (self.legal_score, self.moral_score) if s is not None]
-        return sum(scores) / len(scores) if scores else 0
+        if not scores:
+            return 0
+        base = sum(scores) / len(scores)
+        return base * SEVERITY_WEIGHTS.get(self.severity, 1.0)
 
     def to_dict(self):
         return {
