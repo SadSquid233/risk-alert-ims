@@ -35,24 +35,30 @@ class TestCore:
     def setup_test_environment(self):
         self.test_db_path = tempfile.mktemp(suffix='.db')
         self.test_storage_path = tempfile.mkdtemp()
-        
-        from config.settings import DATABASE_PATH, FILE_STORAGE_PATH
+        self.test_accounts_path = tempfile.mktemp(suffix='_accounts.db')
+
+        from config.settings import DATABASE_PATH, FILE_STORAGE_PATH, ACCOUNTS_DB_PATH
         self.original_db_path = DATABASE_PATH
         self.original_storage_path = FILE_STORAGE_PATH
-        
+        self.original_accounts_path = ACCOUNTS_DB_PATH
+
         import config.settings
         config.settings.DATABASE_PATH = self.test_db_path
         config.settings.FILE_STORAGE_PATH = self.test_storage_path
-    
+        config.settings.ACCOUNTS_DB_PATH = self.test_accounts_path
+
     def cleanup_test_environment(self):
         import config.settings
         config.settings.DATABASE_PATH = self.original_db_path
         config.settings.FILE_STORAGE_PATH = self.original_storage_path
-        
+        config.settings.ACCOUNTS_DB_PATH = self.original_accounts_path
+
         if os.path.exists(self.test_db_path):
             os.remove(self.test_db_path)
         if os.path.exists(self.test_storage_path):
             shutil.rmtree(self.test_storage_path)
+        if os.path.exists(self.test_accounts_path):
+            os.remove(self.test_accounts_path)
     
     def log_result(self, test_name, success, message):
         status = '✅' if success else '❌'

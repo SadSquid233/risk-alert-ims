@@ -1,11 +1,13 @@
 import hashlib
 from datetime import datetime
-from repositories.database_repo import DatabaseRepository
+from repositories.account_repo import AccountRepository
 
 
 class AuthService:
+    """账户服务：基于全局账户库（与风险数据库完全解耦）"""
+
     def __init__(self):
-        self.db_repo = DatabaseRepository()
+        self.db_repo = AccountRepository()
 
     def _hash_password(self, password):
         return hashlib.sha256(password.encode()).hexdigest()

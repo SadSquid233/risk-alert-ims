@@ -1,3 +1,4 @@
+import os
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 from datetime import datetime
@@ -6,8 +7,9 @@ from services.evidence_service import EvidenceService
 from services.report_service import ReportService
 from services.auth_service import AuthService
 from services.database_service import DatabaseService
+from services.database_manager import database_manager
 from utils.industry_utils import get_industry_name, truncate_text
-from config.settings import THREAT_LEVELS, SEVERITY_LEVELS, ENTITY_TYPES, EVIDENCE_STATUS, INDUSTRIES, USER_ROLES
+from config.settings import THREAT_LEVELS, SEVERITY_LEVELS, ENTITY_TYPES, EVIDENCE_STATUS, INDUSTRIES, USER_ROLES, DATABASE_PATH
 
 
 class EntityFilterDialog(tk.Toplevel):
@@ -312,6 +314,71 @@ class EntityFilterDialog(tk.Toplevel):
             row_data['mode_var'].set(mode)
 
 
+class DatabaseDeleteDialog(tk.Toplevel):
+    """选择要移入回收站的数据库"""
+
+    def __init__(self, parent, databases):
+        super().__init__(parent)
+        self.databases = databases
+        self.selected_path = None
+
+        self.title('删除数据库')
+        self.geometry('360x320')
+        self.resizable(False, False)
+        self.transient(parent)
+        self.grab_set()
+
+        ttk.Label(self, text='选择要移入回收站的数据库：').pack(pady=8)
+        self.listbox = tk.Listbox(self, height=10)
+        for db_path in databases:
+            self.listbox.insert(tk.END, os.path.basename(db_path))
+        self.listbox.pack(fill=tk.BOTH, expand=True, padx=10)
+
+        btn_frame = ttk.Frame(self)
+        btn_frame.pack(pady=8)
+        ttk.Button(btn_frame, text='删除', command=self._confirm).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text='取消', command=self.destroy).pack(side=tk.LEFT, padx=5)
+
+    def _confirm(self):
+        selection = self.listbox.curselection()
+        if not selection:
+            messagebox.showwarning('提示', '请先选择一个数据库')
+            return
+        self.selected_path = self.databases[selection[0]]
+        self.destroy()
+
+
+class ImportChoiceDialog(tk.Toplevel):
+    """导入方式选择：并入当前库 / 作为新库加入 / 替换当前库"""
+
+    def __init__(self, parent, preview_msg):
+        super().__init__(parent)
+        self.choice = None
+
+        self.title('选择导入方式')
+        self.geometry('480x360')
+        self.resizable(False, False)
+        self.transient(parent)
+        self.grab_set()
+
+        ttk.Label(self, text='请选择导入方式：', font=('', 11, 'bold')).pack(pady=(12, 4))
+        ttk.Label(self, text=preview_msg, justify=tk.LEFT).pack(padx=20, pady=4)
+
+        btn_frame = ttk.Frame(self)
+        btn_frame.pack(pady=12)
+        ttk.Button(btn_frame, text='并入当前数据库', command=lambda: self._choose('merge')).pack(fill=tk.X, padx=40, pady=2)
+        ttk.Button(btn_frame, text='作为新库加入列表', command=lambda: self._choose('add')).pack(fill=tk.X, padx=40, pady=2)
+        ttk.Button(btn_frame, text='替换当前数据库', command=lambda: self._choose('replace')).pack(fill=tk.X, padx=40, pady=2)
+
+        ttk.Label(self,
+                  text='并入：按昵称/真名查重，重复证据记入重复证据记录表；\n替换：覆盖当前数据库全部数据，不可恢复',
+                  justify=tk.LEFT, foreground='gray').pack(padx=20, pady=4)
+
+    def _choose(self, choice):
+        self.choice = choice
+        self.destroy()
+
+
 class MainWindow:
     def __init__(self, root, user, on_logout=None):
         self.root = root
@@ -342,11 +409,20 @@ class MainWindow:
             manage_menu.add_command(label='待定区域', command=self._show_rejected_panel)
         menubar.add_cascade(label='管理', menu=manage_menu)
 
-        # 数据库菜单
+        # 数据库菜单（多数据库管理）
         db_menu = tk.Menu(menubar, tearoff=0)
-        db_menu.add_command(label='导出数据库', command=self._export_database)
-        db_menu.add_command(label='导入数据库', command=self._import_database)
+        db_menu.add_command(label='新建数据库…', command=self._create_database)
+        db_menu.add_command(label='打开数据库…', command=self._open_database)
+        db_menu.add_separator()
+        db_menu.add_command(label='导入数据库…', command=self._import_database)
+        db_menu.add_command(label='导出当前数据库…', command=self._export_database)
+        db_menu.add_separator()
+        self.switch_menu = tk.Menu(db_menu, tearoff=0)
+        db_menu.add_cascade(label='切换数据库', menu=self.switch_menu)
+        db_menu.add_separator()
+        db_menu.add_command(label='删除数据库…', command=self._delete_database)
         menubar.add_cascade(label='数据库', menu=db_menu)
+        self._refresh_db_menu()
 
         self.root.config(menu=menubar)
 
@@ -364,9 +440,9 @@ class MainWindow:
         status_frame = ttk.Frame(self.root)
         status_frame.pack(side=tk.BOTTOM, fill=tk.X, padx=10, pady=5)
 
-        db_name = self.database_service.get_database_name()
-        self.status_bar = ttk.Label(status_frame, text=f'当前用户：{self.user.username} | 角色：{USER_ROLES[self.user.role]} | 数据库：{db_name}', anchor=tk.W)
+        self.status_bar = ttk.Label(status_frame, text='', anchor=tk.W)
         self.status_bar.pack(side=tk.LEFT)
+        self._update_status_bar()
 
         self.logout_button = ttk.Button(status_frame, text='退出登录', command=self._logout)
         self.logout_button.pack(side=tk.LEFT, padx=10)
@@ -569,7 +645,7 @@ class MainWindow:
             messagebox.showerror('导出失败', f'导出时出错:\n{str(e)}')
 
     def _import_database(self):
-        """从 zip 压缩包导入数据库及证据文件"""
+        """导入数据库：可选择并入当前库、作为新库加入，或替换当前活动库"""
         file_path = filedialog.askopenfilename(
             title='选择要导入的数据库压缩包',
             filetypes=[('ZIP 压缩包', '*.zip'), ('所有文件', '*.*')]
@@ -583,42 +659,184 @@ class MainWindow:
             messagebox.showerror('无法导入', f'文件校验失败:\n{str(e)}')
             return
 
-        confirm_msg = (
-            f'即将导入以下数据库：\n\n'
-            f'  数据库文件：{preview["db_filename"]}\n'
-            f'  实体数量：{preview["entity_count"]} 个\n'
-            f'  证据数量：{preview["evidence_count"]} 条\n'
-            f'  证据文件：{preview["file_count"]} 份\n\n'
-            f'⚠ 导入后将替换当前所有数据，此操作不可撤销！\n\n'
-            f'确定要继续吗？'
+        preview_msg = (
+            f'数据库文件：{preview["db_filename"]}\n'
+            f'实体数量：{preview["entity_count"]} 个\n'
+            f'证据数量：{preview["evidence_count"]} 条\n'
+            f'证据文件：{preview["file_count"]} 份'
         )
-        if not messagebox.askyesno('导入预览', confirm_msg):
-            return
 
-        if not messagebox.askyesno('再次确认', '真的要替换当前数据库和所有证据文件吗？此操作不可恢复！'):
+        dialog = ImportChoiceDialog(self.root, preview_msg)
+        self.root.wait_window(dialog)
+        choice = dialog.choice
+        if not choice:
             return
 
         try:
-            self.database_service.import_database(file_path)
-            # 重新初始化所有服务，刷新数据
-            self.auth_service = AuthService()
-            self.entity_service = EntityService()
-            self.evidence_service = EvidenceService()
-            self.report_service = ReportService()
-            self.database_service = DatabaseService()
-
-            # 更新状态栏
-            db_name = self.database_service.get_database_name()
-            self.status_bar.config(
-                text=f'当前用户：{self.user.username} | 角色：{USER_ROLES[self.user.role]} | 数据库：{db_name}'
-            )
-
-            # 刷新界面数据
-            self._load_entities()
-
-            messagebox.showinfo('成功', f'数据库导入成功！\n导入来源: {preview["db_filename"]}')
+            if choice == 'merge':
+                if not messagebox.askyesno(
+                        '确认并入',
+                        '将把该数据库的数据并入当前活动数据库：\n\n'
+                        '· 实体按「昵称+类型+领域」或「真名」查重，已存在的实体将跳过，其证据并入同名实体\n'
+                        '· 重复证据仍会并入，并记录到「重复证据记录表」供后期处理\n'
+                        '· 被驳回的证据一并并入\n\n确定继续吗？'):
+                    return
+                result = self.database_service.merge_import(file_path)
+                self._rebind_services()
+                self._reload_after_db_change(None)
+                self._show_merge_result(result)
+            elif choice == 'add':
+                new_db = self.database_service.import_database_as_new(file_path)
+                database_manager.switch_to(new_db)
+                self._rebind_services()
+                self._reload_after_db_change(f'数据库已导入为新库：{os.path.basename(new_db)}')
+            else:  # replace
+                if not messagebox.askyesno('再次确认', '真的要替换当前数据库和所有证据文件吗？此操作不可恢复！'):
+                    return
+                self.database_service.import_database(file_path)
+                self._rebind_services()
+                self._reload_after_db_change(f'数据库导入成功！\n导入来源: {preview["db_filename"]}')
         except Exception as e:
             messagebox.showerror('导入失败', f'导入时出错:\n{str(e)}')
+
+    def _show_merge_result(self, result):
+        """显示并入结果（含已存在实体的完整名单）"""
+        names = result['skipped_entity_names']
+        text = (
+            f'并入来源：{result["imported_from"]}\n'
+            f'新导入实体：{result["imported_entity_count"]} 个\n'
+            f'导入证据：{result["imported_evidence_count"]} 条\n'
+            f'重复证据：{result["duplicate_evidence_count"]} 条（已记录至重复证据记录表）\n'
+            f'导入被驳回证据：{result["imported_rejected_count"]} 条\n\n'
+        )
+        if names:
+            text += f'已存在而跳过的实体（{len(names)} 个）：\n'
+            text += '\n'.join(f'- {name}' for name in names)
+        else:
+            text += '无重复实体。'
+
+        win = tk.Toplevel(self.root)
+        win.title('并入结果')
+        win.geometry('500x420')
+        win.transient(self.root)
+        txt = tk.Text(win, wrap=tk.WORD)
+        txt.insert(tk.END, text)
+        txt.config(state=tk.DISABLED)
+        txt.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        ttk.Button(win, text='关闭', command=win.destroy).pack(pady=6)
+
+    def _create_database(self):
+        """新建空数据库并切换到新库"""
+        name = simpledialog.askstring('新建数据库', '请输入新数据库名称：', parent=self.root)
+        if not name:
+            return
+        try:
+            db_path = database_manager.create_database(name)
+        except ValueError as e:
+            messagebox.showerror('新建失败', str(e))
+            return
+        database_manager.switch_to(db_path)
+        self._rebind_services()
+        self._reload_after_db_change(f'数据库创建成功，已切换到：{os.path.basename(db_path)}')
+
+    def _open_database(self):
+        """打开外部 .db：复制进数据目录统一管理后切换"""
+        file_path = filedialog.askopenfilename(
+            title='选择要打开的数据库文件',
+            filetypes=[('SQLite 数据库', '*.db'), ('所有文件', '*.*')]
+        )
+        if not file_path:
+            return
+        try:
+            db_path = database_manager.open_external_database(file_path)
+        except Exception as e:
+            messagebox.showerror('打开失败', str(e))
+            return
+        database_manager.switch_to(db_path)
+        self._rebind_services()
+        self._reload_after_db_change(f'已打开数据库：{os.path.basename(db_path)}')
+
+    def _switch_database(self, db_path):
+        """切换活动数据库（全局账户系统，切换无需重新登录）"""
+        try:
+            database_manager.switch_to(db_path)
+        except ValueError as e:
+            messagebox.showerror('切换失败', str(e))
+            return
+        self._rebind_services()
+        self._reload_after_db_change(f'已切换到数据库：{os.path.basename(db_path)}')
+
+    def _delete_database(self):
+        """删除数据库：移入程序内回收站（可恢复）；默认库不可删除"""
+        deletable = [
+            p for p in database_manager.list_databases()
+            if os.path.normpath(p) != os.path.normpath(DATABASE_PATH)
+        ]
+        if not deletable:
+            messagebox.showwarning('提示', '当前仅有默认数据库，无法删除')
+            return
+
+        dialog = DatabaseDeleteDialog(self.root, deletable)
+        self.root.wait_window(dialog)
+        db_path = dialog.selected_path
+        if not db_path:
+            return
+
+        if not messagebox.askyesno(
+                '确认删除',
+                f'确定要将数据库「{os.path.basename(db_path)}」及其证据文件移入回收站吗？\n（可从回收站恢复）'):
+            return
+
+        try:
+            database_manager.delete_database(db_path)
+        except Exception as e:
+            messagebox.showerror('删除失败', str(e))
+            return
+        self._rebind_services()
+        self._reload_after_db_change(f'数据库已移入回收站：{os.path.basename(db_path)}')
+
+    def _refresh_db_menu(self):
+        """重建“切换数据库”子菜单：列出所有 individual 库，当前活动库打勾"""
+        self.switch_menu.delete(0, tk.END)
+        active_path = os.path.normpath(database_manager.get_active_db_path())
+        for db_path in database_manager.list_databases():
+            name = os.path.basename(db_path)
+            label = f'✓ {name}' if os.path.normpath(db_path) == active_path else f'   {name}'
+            self.switch_menu.add_command(
+                label=label,
+                command=lambda p=db_path: self._switch_database(p))
+
+    def _rebind_services(self):
+        """切换数据库后重建所有服务，使其绑定新的活动库"""
+        self.auth_service = AuthService()
+        self.entity_service = EntityService()
+        self.evidence_service = EvidenceService()
+        self.report_service = ReportService()
+        self.database_service = DatabaseService()
+
+    def _reload_after_db_change(self, message=None):
+        """数据库变更后：刷新状态栏、数据库菜单与全部列表数据"""
+        self._update_status_bar()
+        self._refresh_db_menu()
+        self.current_entity_id = None
+        self.current_filters = {}
+        self._load_entities()
+        for lbl in self.entity_labels.values():
+            lbl.config(text='')
+        if hasattr(self, 'evidence_tree'):
+            for item in self.evidence_tree.get_children():
+                self.evidence_tree.delete(item)
+        if hasattr(self, 'report_text'):
+            self.report_text.delete(1.0, tk.END)
+        if message:
+            messagebox.showinfo('成功', message)
+
+    def _update_status_bar(self):
+        """刷新底部状态栏（当前用户 + 当前活动数据库）"""
+        db_name = self.database_service.get_database_name()
+        self.status_bar.config(
+            text=f'当前用户：{self.user.username} | 角色：{USER_ROLES[self.user.role]} | 数据库：{db_name}'
+        )
 
     def _load_entities(self):
         """加载对象列表，应用当前筛选条件"""

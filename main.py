@@ -5,12 +5,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import tkinter as tk
 from tkinter import ttk
+from services.database_manager import database_manager
 from ui.auth_window import AuthWindow
 from ui.main_window import MainWindow
 
 
 class App:
     def __init__(self):
+        # 启动时恢复上次使用的数据库（全局账户库与风险数据库无关）
+        database_manager.restore_last_used()
+
         self.root = tk.Tk()
         self.current_user = None
         self.main_window = None

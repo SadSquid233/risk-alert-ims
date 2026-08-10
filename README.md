@@ -32,6 +32,8 @@
 - **风险评估**：法律评分、道德评分、严重程度评估
 - **数据查询**：支持按实体类型、领域、严重程度等多维度筛选
 - **报告导出**：生成实体风险报告
+- **多数据库支持**：可开启多个风险数据库并自由切换，始终只有一个处于活动状态
+- **全局账户系统**：账号与风险数据库解耦，登录后切换任意数据库无需重新登录
 
 ### `individual` 个人版特有
 
@@ -59,8 +61,13 @@
 ```
 Risk_Alert_IMS/
 ├── config/              # 配置文件
-│   └── settings.py      # 系统配置（含 PRODUCT_NAME 产品标识、数据库路径）
+│   ├── settings.py      # 系统配置（含 PRODUCT_NAME 产品标识、数据库路径、多库/账户库配置）
+│   └── active_db.py     # 当前活动数据库状态（由 DatabaseManager 维护，Repository 读取）
 ├── data/                # 数据库文件（按产品名隔离，见"数据库隔离"）
+│   ├── risk_alert_individual*.db  # individual 方向的风险数据库（可多库并存）
+│   ├── accounts.db      # 全局账户库（与风险数据库解耦）
+│   ├── database_config.json # 记录上次使用的数据库
+│   └── recycle_bin/     # 删除数据库时的程序内回收站
 ├── models/              # 数据模型
 │   ├── entity.py        # 实体模型
 │   ├── evidence.py      # 证据模型（含综合评分计算）
@@ -68,22 +75,27 @@ Risk_Alert_IMS/
 │   └── baseline.py      # 基线模型
 │   └── review.py        # 审核模型（仅 collective 分支存在）
 ├── repositories/        # 数据访问层
+│   ├── schema.py        # 风险库表结构定义与建库函数
+│   ├── base_repo.py     # 数据库基类（默认绑定当前活动库）
+│   ├── account_repo.py  # 全局账户库操作
 │   ├── entity_repo.py   # 实体数据访问
 │   ├── evidence_repo.py # 证据数据访问（含待评审证据查询）
 │   ├── user_repo.py     # 用户数据访问
 │   └── ...
 ├── services/            # 业务逻辑层
-│   ├── auth_service.py  # 认证与权限服务
+│   ├── database_manager.py # 多数据库管理器（新建/打开/切换/删除，记录上次使用）
+│   ├── auth_service.py  # 认证与权限服务（基于全局账户库）
+│   ├── database_service.py # 数据库导入导出（绑定当前活动库）
 │   ├── entity_service.py # 实体服务
 │   ├── evidence_service.py # 证据服务
 │   ├── risk_calculator.py # 风险计算
 │   └── review_service.py  # 评审服务（仅 collective 分支存在）
 ├── ui/                  # 用户界面
 │   ├── auth_window.py   # 登录/注册窗口
-│   └── main_window.py   # 主窗口（含待评审面板，仅 collective 分支）
+│   └── main_window.py   # 主窗口（含数据库管理菜单）
 ├── utils/               # 工具函数
 │   └── industry_utils.py # 行业分类工具
-├── storage/             # 证据文件存储
+├── storage/             # 证据文件存储（每库独立目录 evidence_<库名>/）
 ├── tests/               # 测试代码
 ├── main.py              # 程序入口
 └── .gitignore           # Git忽略配置
@@ -116,10 +128,37 @@ python main.py
 
 两个版本的表结构不同（集体版含评审相关表），因此数据库**按产品名隔离**，互不干扰：
 
-- 个人版 → `data/risk_alert_individual.db`
+- 个人版 → `data/risk_alert_individual*.db`
 - 集体版 → `data/risk_alert_collective.db`
 
 该标识在 [config/settings.py](file:///config/settings.py) 中通过 `PRODUCT_NAME` 写死，**与 Git 分支无关**，对外发布后无需任何 Git 环境即可运行。
+
+### 多数据库管理（`individual` 个人版）
+
+程序可同时开启多个风险数据库，并在其中自由切换，**始终只有一个数据库处于活动状态**：
+
+- **数据库文件**统一存放于 `data/`，以 `risk_alert_individual` 前缀命名，其余文件（如 collective 库）不会被列入管理列表
+- **切换数据库**：菜单「数据库 → 切换数据库」，当前活动库以 ✓ 标记；切换后数据、证据、报告全部即时刷新
+- **新建数据库**：菜单「数据库 → 新建数据库…」，输入名称创建空库（自动建表与默认法律/道德基准）并自动切换
+- **打开数据库**：菜单「数据库 → 打开数据库…」，选择外部 `.db` 文件后**复制进数据目录统一管理**（不直接引用原文件，避免原文件移动/删除导致库失效）
+- **导入数据库**：可选三种方式——
+  - **并入当前数据库**：实体按「昵称+类型+领域」或「真名」查重，已存在实体跳过、其证据并入同名实体；带文件证据按文件内容哈希判定重复，重复证据仍并入并记录到重复证据记录表（`duplicate_evidences`，供后期人员处理）；被驳回的证据一并并入；并入完成后自动刷新受影响实体的威胁等级
+  - **作为新库加入列表**：解包后作为独立数据库登记，不影响当前库
+  - **替换当前活动库**：覆盖当前库全部数据，不可恢复
+- **导出当前数据库**：导出当前活动库及其证据文件为 zip 压缩包
+- **删除数据库**：移入程序内回收站 `data/recycle_bin/`（可恢复），默认库不可删除
+- **记住上次使用的库**：上次使用的数据库记录于 `data/database_config.json`，下次启动自动恢复
+
+每个数据库对应**独立的证据目录** `storage/evidence_<库名>/`，避免不同库中实体 ID 相同导致证据文件串库。
+
+### 全局账户系统
+
+账号与风险数据库完全解耦，统一存储在系统级账户库 `data/accounts.db`（不属于任何风险数据库）：
+
+- 登录、注册、用户管理均基于全局账户库，对所有风险数据库统一生效
+- 切换任意数据库**无需重新登录**
+- 首次运行时会自动将默认风险数据库中的既有账号迁移到全局账户库；无账号时自动创建默认管理员（`admin` / `admin123`）
+- 当前采用「全局统一角色」模型，已预留按库分配角色的扩展空间
 
 ## 权限说明
 
@@ -169,6 +208,9 @@ python main.py
 
 - `PRODUCT_NAME`：产品标识（individual / collective），决定数据库文件名
 - 数据库路径、文件存储路径
+- `INDIVIDUAL_DB_PREFIX`：individual 方向数据库命名前缀（多数据库识别依据）
+- `ACCOUNTS_DB_PATH`：全局账户库路径
+- `DATABASE_CONFIG_PATH` / `RECYCLE_BIN_DIR`：上次使用库的记录位置、删除库回收站
 - 支持的文件类型
 - 用户角色定义（两版本角色集不同）
 - 风险等级定义

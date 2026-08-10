@@ -8,6 +8,8 @@ dist/
 build/
 *.db
 storage/
+data/database_config.json
+data/recycle_bin/
 .idea/
 .vscode/
 *.log

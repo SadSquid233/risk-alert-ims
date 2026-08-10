@@ -8,7 +8,24 @@ PRODUCT_NAME = 'individual'
 
 DATABASE_PATH = os.path.join(BASE_DIR, 'data', 'risk_alert_{}.db'.format(PRODUCT_NAME))
 
-FILE_STORAGE_PATH = os.path.join(BASE_DIR, 'storage', 'evidence')
+# 多数据库：数据目录与证据存储根目录
+DATA_DIR = os.path.join(BASE_DIR, 'data')
+STORAGE_DIR = os.path.join(BASE_DIR, 'storage')
+
+# individual 方向数据库文件命名前缀：data/ 下以此前缀开头的 *.db 视为可切换的 individual 数据库
+# （risk_alert_collective.db 等非 individual 库不会被列入管理列表）
+INDIVIDUAL_DB_PREFIX = 'risk_alert_individual'
+
+# 全局账户库：与风险数据库完全解耦的系统级账号存储
+ACCOUNTS_DB_PATH = os.path.join(DATA_DIR, 'accounts.db')
+
+# 多数据库配置持久化（记录上次使用的库）
+DATABASE_CONFIG_PATH = os.path.join(DATA_DIR, 'database_config.json')
+
+# 删除数据库时的程序内回收站
+RECYCLE_BIN_DIR = os.path.join(DATA_DIR, 'recycle_bin')
+
+FILE_STORAGE_PATH = os.path.join(STORAGE_DIR, 'evidence')
 
 DEFAULT_BASELINE = 'china'
 

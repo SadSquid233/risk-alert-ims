@@ -1,12 +1,15 @@
 import os
 import shutil
 import hashlib
-from config.settings import FILE_STORAGE_PATH, MAX_FILE_SIZE
+from config.active_db import get_active_storage_path
+from config.settings import MAX_FILE_SIZE
 
 
 class FileStorageRepository:
+    """证据文件存储：绑定当前活动数据库对应的证据目录（每库独立）"""
+
     def __init__(self, storage_path=None):
-        self.storage_path = storage_path or FILE_STORAGE_PATH
+        self.storage_path = storage_path or get_active_storage_path()
         self._ensure_storage_dir()
 
     def _ensure_storage_dir(self):
