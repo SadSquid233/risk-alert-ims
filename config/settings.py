@@ -81,8 +81,7 @@ ENTITY_TYPES = {
 
 EVIDENCE_STATUS = {
     'pending': '待审核',
-    'approved': '正常',
-    'archived': '已归档'
+    'approved': '正常'
 }
 
 INDUSTRIES = {

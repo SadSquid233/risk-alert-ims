@@ -150,6 +150,3 @@ class EvidenceService:
     def delete_rejected_evidence(self, evidence_id):
         # 从待定区域永久删除证据
         self.db_repo.delete_rejected_evidence(evidence_id)
-
-    def archive_evidence(self, evidence_id):
-        return self.update_evidence(evidence_id, status='archived')
