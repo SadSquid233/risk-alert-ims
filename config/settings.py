@@ -1,16 +1,26 @@
 import os
-
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+import sys
 
 # 产品标识：个人版/集体版使用独立的数据库文件（两产品表结构不同，数据库不可共用）
 # 此值写死为产品名，与 git 分支无关，对外发布后无 git 环境依赖
 PRODUCT_NAME = 'individual'
 
-DATABASE_PATH = os.path.join(BASE_DIR, 'data', 'risk_alert_{}.db'.format(PRODUCT_NAME))
+# 运行形态：PyCharm 源码运行 或 exe 打包运行
+FROZEN = getattr(sys, 'frozen', False)
+
+if FROZEN:
+    # exe 打包运行：程序位于 RiskAlertIMS/Main/，数据统一放在同级 RiskAlertIMS/Internal/（升级永不触碰）
+    PROGRAM_DIR = os.path.dirname(os.path.abspath(sys.executable))
+    DATA_ROOT = os.path.join(os.path.dirname(PROGRAM_DIR), 'Internal')
+else:
+    # 源码运行（PyCharm 开发）：数据放在项目根目录，保持既有行为
+    DATA_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 多数据库：数据目录与证据存储根目录
-DATA_DIR = os.path.join(BASE_DIR, 'data')
-STORAGE_DIR = os.path.join(BASE_DIR, 'storage')
+DATA_DIR = os.path.join(DATA_ROOT, 'data')
+STORAGE_DIR = os.path.join(DATA_ROOT, 'storage')
+
+DATABASE_PATH = os.path.join(DATA_DIR, 'risk_alert_{}.db'.format(PRODUCT_NAME))
 
 # individual 方向数据库文件命名前缀：data/ 下以此前缀开头的 *.db 视为可切换的 individual 数据库
 # （risk_alert_collective.db 等非 individual 库不会被列入管理列表）

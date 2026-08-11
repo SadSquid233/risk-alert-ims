@@ -168,8 +168,59 @@ python main.py
 
 - 登录、注册、用户管理均基于全局账户库，对所有风险数据库统一生效
 - 切换任意数据库**无需重新登录**
-- 首次运行时会自动将默认风险数据库中的既有账号迁移到全局账户库；无账号时自动创建默认管理员（`admin` / `admin123`）
+- 首次运行时会自动将默认风险数据库中的既有账号迁移到全局账户库；无账号时自动创建默认管理员（`admin` / `123456`）
 - 当前采用「全局统一角色」模型，已预留按库分配角色的扩展空间
+
+## 打包发布（exe 使用版）
+
+程序打包为 exe 后采用 **Main + Internal** 双目录结构，实现"程序与数据彻底分离"：
+
+```
+RiskAlertIMS/
+├── Main/                          # 程序目录：exe + _internal，升级时整体替换
+│   ├── RiskAlertIMS.exe
+│   └── _internal/
+└── Internal/                      # 数据目录：升级永不触碰
+    ├── data/                      # 风险数据库、账户库、回收站、上次使用配置
+    └── storage/                   # 证据文件（evidence_<库名>/）
+```
+
+### 路径定位规则
+
+`config/settings.py` 通过 `sys.frozen` 判定运行形态：
+
+- **PyCharm 源码运行**：数据放在项目根目录（`data/`、`storage/`），即开发环境
+- **exe 打包运行**：数据放在 exe 同级 `Internal/` 目录（`Main` 的上一级），即使用环境
+
+两个环境数据互不干扰，开发测试与正式使用各用各的数据。
+
+### 升级约定（重要）
+
+升级时**只替换 `Main` 文件夹**，`Internal` 原封不动，数据即无损保留。切勿整目录删除后解压新版，以免误删 `Internal`。
+
+### 打包命令
+
+```bash
+python -m PyInstaller --noconfirm --clean --windowed --name RiskAlertIMS \
+  --specpath build\RiskAlertIMS --distpath dist\RiskAlertIMS\Main \
+  --workpath build\RiskAlertIMS\work main.py
+```
+
+打包后整理目录：将 `dist\RiskAlertIMS\Main\RiskAlertIMS\` 下的 `RiskAlertIMS.exe` 与 `_internal` 上移一层，得到标准 `Main` 结构。
+
+### 首次发布数据准备
+
+1. 创建 `Internal\data`、`Internal\storage`
+2. 将开发环境中的目标数据库（如 `risk_alert_individual_26710.db`）复制到 `Internal\data\`
+3. 在 `Internal\data\` 写入 `database_config.json`，使 exe 首次启动自动打开该库：
+
+```json
+{
+  "last_database": "risk_alert_individual_26710.db"
+}
+```
+
+账户库 `accounts.db` 无需复制，exe 首次启动会自动创建并种子默认管理员 `admin` / `123456`。
 
 ## 权限说明
 

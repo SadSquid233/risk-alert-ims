@@ -2,6 +2,14 @@
 
 ## 关键架构决策
 
+### 打包发布结构：Main + Internal（2026-08-11）
+- 需求：PyCharm 源码开发与 exe 使用并存；升级 exe 时不得误删数据。
+- 目录结构：`RiskAlertIMS/Main/` 放程序（exe + _internal，升级时整体替换），`RiskAlertIMS/Internal/` 放数据（data/ + storage/，升级永不触碰）。
+- 实现：`config/settings.py` 新增 `FROZEN = getattr(sys, 'frozen', False)` 判定——exe 运行时 `DATA_ROOT = dirname(dirname(sys.executable))/Internal`（即 Main 同级 Internal）；源码运行时 `DATA_ROOT = 项目根目录`（行为不变）。DATA_DIR / STORAGE_DIR / ACCOUNTS_DB_PATH / 回收站等路径继续从 DATA_ROOT 派生，其余代码零改动。
+- 打包：PyInstaller 6.21 onedir 模式（--windowed），产物位于 `dist/RiskAlertIMS/Main/`；首次发布将开发环境 `data/risk_alert_individual_26710.db` 复制到 `Internal/data/`，并预置 `database_config.json` 指向该库（启动时自动恢复为活动库，14 实体 / 14 证据）。
+- 冒烟验证：exe 启动正常、`Internal/data/accounts.db` 自动创建并种子默认管理员 admin/123456、数据库与配置完整落位。
+- 升级约定：只替换 Main 文件夹，Internal 保持不动即可无损升级。
+
 ### 多数据库管理（2026-08-10）
 - 需求：程序可开启多个风险数据库并自由切换，始终只有一个处于活动状态。
 - 实现：`services/database_manager.py`（DatabaseManager 单例）管理新建/打开/切换/删除；`config/active_db.py` 保存当前活动库状态，各 Repository 默认绑定它。
@@ -14,7 +22,7 @@
 ### 全局账户系统（2026-08-10）
 - 需求：账户系统与风险数据库解耦，切换任意数据库无需重新登录。
 - 实现：`repositories/account_repo.py`（AccountRepository）操作系统级账户库 `data/accounts.db`，仅含 users 表；`services/auth_service.py` 改绑账户库。
-- 首次创建账户库时自动从默认风险库迁移既有账号，无账号则种子默认管理员 admin/admin123。
+- 首次创建账户库时自动从默认风险库迁移既有账号，无账号则种子默认管理员 admin/123456。
 - 当前采用「全局统一角色」模型，预留按库分配角色（user_db_access）的扩展空间。
 - 风险库仍保留空 users 表（导入导出格式兼容需要），但不再向风险库写入账号。
 
