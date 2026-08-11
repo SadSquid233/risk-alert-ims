@@ -67,7 +67,7 @@ class TestCore:
     
     def test_user_authentication(self):
         try:
-            user, message = self.auth_service.login('admin', 'admin123')
+            user, message = self.auth_service.login('admin', '123456')
             assert user is not None, '登录失败'
             assert user.username == 'admin', '用户名不正确'
             assert user.role == 'admin', '角色不正确'

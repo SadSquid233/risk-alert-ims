@@ -71,6 +71,6 @@ class AccountRepository(UserRepository):
     def _seed_default_admin(self):
         """无可迁移账号时，写入默认管理员"""
         import hashlib
-        default_password = hashlib.sha256('admin123'.encode()).hexdigest()
+        default_password = hashlib.sha256('123456'.encode()).hexdigest()
         admin = User(username='admin', password_hash=default_password, role='admin')
         self.create_user(admin)

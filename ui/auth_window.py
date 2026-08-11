@@ -42,7 +42,7 @@ class AuthWindow:
         self.login_button.grid(row=2, column=0, columnspan=2, pady=20)
         
         self.login_username_entry.insert(0, 'admin')
-        self.login_password_entry.insert(0, 'admin123')
+        self.login_password_entry.insert(0, '123456')
     
     def _create_register_widgets(self):
         tk.Label(self.register_frame, text='用户名：', width=10, anchor='w').grid(row=0, column=0, padx=10, pady=5, sticky='w')
