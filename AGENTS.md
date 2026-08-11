@@ -4,13 +4,11 @@
 
 风险警示信息管理系统（个人版 individual）：Python 3.10+ / Tkinter / SQLite，分层结构为 models → repositories → services → ui，入口 `main.py`。
 
-## 必守约定
+## 项目特有约定
 
-- 所有项目记忆文档（设计记录、决策日志、README 更新等）必须使用中文编写；git commit 提交信息必须全部使用中文。
-- 动手前先阅读 `PROJECT_MEMORY.md`，遵循既有架构决策与教训；以认真查询为荣、以复用现有为荣，禁止臆想业务或创造接口。
+- 动手前先阅读 `PROJECT_MEMORY.md`，遵循既有架构决策与教训。
 - 仅开发 individual 方向；collective 分支内容一律不动。
-- 数据删除优先使用程序内回收站（`data/recycle_bin/`）或软删除；确属临时测试文件且不影响正式文件时可直接彻底删除。
-- 接到不明确的任务时，先汇总所有不明确的业务点向用户提问，澄清后再执行。
+- 通用行为准则（中文提交、回收站优先、不明确先提问等）以全局 `~/.codex/AGENTS.md` 为准，此处不重复。
 
 ## 常用命令
 
