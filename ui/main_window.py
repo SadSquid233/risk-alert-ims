@@ -623,7 +623,7 @@ class MainWindow:
     def _export_database(self):
         """导出当前数据库及证据文件为 zip 压缩包"""
         # 输入自定义名称
-        default_name = f'risk_alert_export_{datetime.now().strftime("%Y%m%d_%H%M%S")}'
+        default_name = f'export_{datetime.now().strftime("%Y%m%d_%H%M%S")}'
         custom_name = simpledialog.askstring(
             '导出数据库',
             '请输入导出名称（将作为压缩包名和数据库文件名）：',
@@ -1311,7 +1311,7 @@ class MainWindow:
             from datetime import datetime
             timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             filename = f'evidence_{selection[0][:8]}_{timestamp}.txt'
-            output_path = os.path.join(os.path.expanduser('~'), 'Documents', 'risk_alert_reports', filename)
+            output_path = os.path.join(os.path.expanduser('~'), 'Documents', 'reports', filename)
 
             report_text, message = self.report_service.export_evidence_to_text(selection[0], output_path)
             if report_text:

@@ -7,6 +7,7 @@
 - 新命名：individual 库 `individual_<名称>.db`（默认 `individual_default.db`）；collective 库 `collective_<名称>.db`（默认 `collective_default.db`）。
 - 实现：`config/settings.py` 的 `INDIVIDUAL_DB_PREFIX` 改为 `individual`，`DATABASE_PATH` 改为 `individual_default.db`；`DatabaseManager` 新增 `_normalize_stem`（导入旧格式库时剥离 `risk_alert_` 前缀）与 `_dest_db_path`（缺前缀自动补全并避重），新建/打开/导入/重命名统一走新命名规则。
 - 存量迁移：`risk_alert_individual_26710.db → individual_26710.db`、`risk_alert_individual.db → individual_default.db`、`risk_alert_collective.db → collective_default.db`，对应证据目录 `storage/evidence_*` 与 `data/database_config.json` 同步更新；打包版 `dist/RiskAlertIMS/Internal/` 同步迁移；无平台标识的旧 `risk_alert.db` 保持不动。
+- 界面命名清理：导出 zip 默认文件名由 `risk_alert_export_*` 改为 `export_*`，证据报告导出目录由 `Documents/risk_alert_reports` 改为 `Documents/reports`。
 
 ### 重命名当前数据库（2026-08-22）
 - 需求：菜单提供「重命名当前数据库」功能，重命名后数据完整保留。
