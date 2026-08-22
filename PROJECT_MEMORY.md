@@ -2,9 +2,15 @@
 
 ## 关键架构决策
 
+### 数据库命名规则调整：去除 risk_alert 前缀（2026-08-22）
+- 需求：数据库名称不再使用 `risk_alert` 前缀，保留 `individual`/`collective` 作为平台区分标识；默认库名改为 `default`。
+- 新命名：individual 库 `individual_<名称>.db`（默认 `individual_default.db`）；collective 库 `collective_<名称>.db`（默认 `collective_default.db`）。
+- 实现：`config/settings.py` 的 `INDIVIDUAL_DB_PREFIX` 改为 `individual`，`DATABASE_PATH` 改为 `individual_default.db`；`DatabaseManager` 新增 `_normalize_stem`（导入旧格式库时剥离 `risk_alert_` 前缀）与 `_dest_db_path`（缺前缀自动补全并避重），新建/打开/导入/重命名统一走新命名规则。
+- 存量迁移：`risk_alert_individual_26710.db → individual_26710.db`、`risk_alert_individual.db → individual_default.db`、`risk_alert_collective.db → collective_default.db`，对应证据目录 `storage/evidence_*` 与 `data/database_config.json` 同步更新；打包版 `dist/RiskAlertIMS/Internal/` 同步迁移；无平台标识的旧 `risk_alert.db` 保持不动。
+
 ### 重命名当前数据库（2026-08-22）
 - 需求：菜单提供「重命名当前数据库」功能，重命名后数据完整保留。
-- 实现：`services/database_manager.py` 新增 `DatabaseManager.rename_database`——库文件与对应证据目录 `storage/evidence_<库名>/` **同步改名**（二者必须一致，否则附件失效）；重命名后保持其活动库状态并更新 `database_config.json` 的上次使用记录；名称沿用 `risk_alert_individual_<名>.db` 命名约定并自动避重；**默认库不可重命名**（与删除规则一致，避免默认回退路径失效）；证据目录改名失败时回滚库文件改名，避免半套状态。
+- 实现：`services/database_manager.py` 新增 `DatabaseManager.rename_database`——库文件与对应证据目录 `storage/evidence_<库名>/` **同步改名**（二者必须一致，否则附件失效）；重命名后保持其活动库状态并更新 `database_config.json` 的上次使用记录；名称沿用 `individual_<名>.db` 命名约定并自动避重；**默认库不可重命名**（与删除规则一致，避免默认回退路径失效）；证据目录改名失败时回滚库文件改名，避免半套状态。
 - UI：`ui/main_window.py` 数据库菜单新增「重命名当前数据库…」，复用 `_rebind_services` + `_reload_after_db_change` 刷新。
 - 测试：`tests/test_core.py` 新增重命名用例（库/证据目录同步、活动库与配置保持、默认库拒绝），测试环境补充隔离 DATA_DIR/STORAGE_DIR/配置路径。
 
@@ -12,14 +18,14 @@
 - 需求：PyCharm 源码开发与 exe 使用并存；升级 exe 时不得误删数据。
 - 目录结构：`RiskAlertIMS/Main/` 放程序（exe + _internal，升级时整体替换），`RiskAlertIMS/Internal/` 放数据（data/ + storage/，升级永不触碰）。
 - 实现：`config/settings.py` 新增 `FROZEN = getattr(sys, 'frozen', False)` 判定——exe 运行时 `DATA_ROOT = dirname(dirname(sys.executable))/Internal`（即 Main 同级 Internal）；源码运行时 `DATA_ROOT = 项目根目录`（行为不变）。DATA_DIR / STORAGE_DIR / ACCOUNTS_DB_PATH / 回收站等路径继续从 DATA_ROOT 派生，其余代码零改动。
-- 打包：PyInstaller 6.21 onedir 模式（--windowed），产物位于 `dist/RiskAlertIMS/Main/`；首次发布将开发环境 `data/risk_alert_individual_26710.db` 复制到 `Internal/data/`，并预置 `database_config.json` 指向该库（启动时自动恢复为活动库，14 实体 / 14 证据）。
+- 打包：PyInstaller 6.21 onedir 模式（--windowed），产物位于 `dist/RiskAlertIMS/Main/`；首次发布将开发环境 `data/individual_26710.db` 复制到 `Internal/data/`，并预置 `database_config.json` 指向该库（启动时自动恢复为活动库，14 实体 / 14 证据）。
 - 冒烟验证：exe 启动正常、`Internal/data/accounts.db` 自动创建并种子默认管理员 admin/123456、数据库与配置完整落位。
 - 升级约定：只替换 Main 文件夹，Internal 保持不动即可无损升级。
 
 ### 多数据库管理（2026-08-10）
 - 需求：程序可开启多个风险数据库并自由切换，始终只有一个处于活动状态。
 - 实现：`services/database_manager.py`（DatabaseManager 单例）管理新建/打开/切换/删除；`config/active_db.py` 保存当前活动库状态，各 Repository 默认绑定它。
-- 命名约定：individual 库统一放 `data/` 且文件名以 `risk_alert_individual` 前缀开头（`risk_alert_collective.db`、旧 `risk_alert.db` 不会被列入管理列表，绝不触碰）。
+- 命名约定：individual 库统一放 `data/` 且文件名以 `individual` 前缀开头（`collective_default.db`、旧 `risk_alert.db` 不会被列入管理列表，绝不触碰）。
 - 每个库对应独立证据目录 `storage/evidence_<库名>/`，避免不同库实体 ID 冲突导致证据串库。
 - 删除数据库 = 移入 `data/recycle_bin/`（可恢复），默认库不可删除。
 - 启动时通过 `data/database_config.json` 恢复上次使用的库。

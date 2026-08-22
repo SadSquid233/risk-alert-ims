@@ -17,7 +17,7 @@
 | **综合评分** | `(法律评分 + 道德评分) / 2 × 严重程度权重` | 加权综合（法律/道德/评审人评分加权汇总） |
 | **待评审面板** | 无 | 有（评审菜单 → 待评审面板，集中展示所有待审核证据） |
 | **证据状态流转** | 上传即通过（驳回进待定区域可恢复） | 待审核 → 评审 → 审核通过/驳回 → 已归档 |
-| **数据库文件** | `data/risk_alert_individual.db` | `data/risk_alert_collective.db` |
+| **数据库文件** | `data/individual_default.db` | `data/collective_default.db` |
 
 两个版本均保留"待定区域"（删除/驳回的证据备份，可恢复或永久删除）。个人版的待定区域还包含「重复证据记录」标签页：展示数据库并入时发现的重复证据（关联实体、导入/已有证据 ID、来源、描述、文件哈希、导入来源、合并时间），供后期人员处理后删除记录。
 
@@ -73,7 +73,7 @@ Risk_Alert_IMS/
 │   ├── settings.py      # 系统配置（含 PRODUCT_NAME 产品标识、数据库路径、多库/账户库配置）
 │   └── active_db.py     # 当前活动数据库状态（由 DatabaseManager 维护，Repository 读取）
 ├── data/                # 数据库文件（按产品名隔离，见"数据库隔离"）
-│   ├── risk_alert_individual*.db  # individual 方向的风险数据库（可多库并存）
+│   ├── individual_*.db            # individual 方向的风险数据库（可多库并存）
 │   ├── accounts.db      # 全局账户库（与风险数据库解耦）
 │   ├── database_config.json # 记录上次使用的数据库
 │   └── recycle_bin/     # 删除数据库时的程序内回收站
@@ -140,8 +140,8 @@ python main.py
 
 两个版本的表结构不同（集体版含评审相关表），因此数据库**按产品名隔离**，互不干扰：
 
-- 个人版 → `data/risk_alert_individual*.db`
-- 集体版 → `data/risk_alert_collective.db`
+- 个人版 → `data/individual_*.db`
+- 集体版 → `data/collective_default.db`
 
 该标识在 [config/settings.py](file:///config/settings.py) 中通过 `PRODUCT_NAME` 写死，**与 Git 分支无关**，对外发布后无需任何 Git 环境即可运行。
 
@@ -149,7 +149,7 @@ python main.py
 
 程序可同时开启多个风险数据库，并在其中自由切换，**始终只有一个数据库处于活动状态**：
 
-- **数据库文件**统一存放于 `data/`，以 `risk_alert_individual` 前缀命名，其余文件（如 collective 库）不会被列入管理列表
+- **数据库文件**统一存放于 `data/`，以 `individual` 前缀命名（如 `individual_26710.db`），其余文件（如 collective 库、accounts.db）不会被列入管理列表
 - **切换数据库**：菜单「数据库 → 切换数据库」，当前活动库以 ✓ 标记；切换后数据、证据、报告全部即时刷新
 - **新建数据库**：菜单「数据库 → 新建数据库…」，输入名称创建空库（自动建表）并自动切换
 - **打开数据库**：菜单「数据库 → 打开数据库…」，选择外部 `.db` 文件后**复制进数据目录统一管理**（不直接引用原文件，避免原文件移动/删除导致库失效）
@@ -212,12 +212,12 @@ python -m PyInstaller --noconfirm --clean --windowed --name RiskAlertIMS \
 ### 首次发布数据准备
 
 1. 创建 `Internal\data`、`Internal\storage`
-2. 将开发环境中的目标数据库（如 `risk_alert_individual_26710.db`）复制到 `Internal\data\`
+2. 将开发环境中的目标数据库（如 `individual_26710.db`）复制到 `Internal\data\`
 3. 在 `Internal\data\` 写入 `database_config.json`，使 exe 首次启动自动打开该库：
 
 ```json
 {
-  "last_database": "risk_alert_individual_26710.db"
+  "last_database": "individual_26710.db"
 }
 ```
 

@@ -72,6 +72,20 @@ class DatabaseManager:
             index += 1
         return '{}_{}{}'.format(stem, index, ext)
 
+    @staticmethod
+    def _normalize_stem(stem):
+        """去掉历史 risk_alert_ 前缀，避免旧格式库名叠加新前缀"""
+        if stem.startswith('risk_alert_'):
+            stem = stem[len('risk_alert_'):]
+        return stem
+
+    def _dest_db_path(self, stem):
+        """按 individual 命名规则生成目标库路径：缺前缀则补，自动避免重名"""
+        stem = self._normalize_stem(stem)
+        if not stem.startswith(settings.INDIVIDUAL_DB_PREFIX):
+            stem = '{}_{}'.format(settings.INDIVIDUAL_DB_PREFIX, stem)
+        return self.unique_path(os.path.join(settings.DATA_DIR, stem + '.db'))
+
     def _new_db_path(self, name):
         name = self._sanitize_name(name)
         base_path = os.path.join(
@@ -92,8 +106,7 @@ class DatabaseManager:
         if not self.is_valid_database(external_path):
             raise ValueError('不是有效的 individual 数据库文件')
         stem = os.path.splitext(os.path.basename(external_path))[0]
-        dest_path = self.unique_path(os.path.join(
-            settings.DATA_DIR, '{}_{}.db'.format(settings.INDIVIDUAL_DB_PREFIX, stem)))
+        dest_path = self._dest_db_path(stem)
         shutil.copy2(external_path, dest_path)
         return dest_path
 
@@ -138,7 +151,7 @@ class DatabaseManager:
     def rename_database(self, db_path, new_name):
         """重命名数据库：同步重命名库文件与对应证据目录，并保持其为活动库
 
-        命名沿用 individual 前缀约定（risk_alert_individual_<新名称>.db），
+        命名沿用 individual 前缀约定（individual_<新名称>.db），
         自动避免重名；默认数据库不可重命名（与删除规则一致）。
         """
         db_path = os.path.normpath(db_path)

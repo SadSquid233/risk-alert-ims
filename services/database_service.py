@@ -142,10 +142,7 @@ class DatabaseService:
 
             # 复制库文件进 data/（遵循 individual 命名规则，自动避免重名）
             stem = os.path.splitext(db_filename)[0]
-            dest_db = database_manager.unique_path(os.path.join(
-                settings.DATA_DIR,
-                '{}_{}.db'.format(settings.INDIVIDUAL_DB_PREFIX, stem)
-            ))
+            dest_db = database_manager._dest_db_path(stem)
             shutil.copy2(extracted_db_path, dest_db)
 
             # 复制对应证据目录

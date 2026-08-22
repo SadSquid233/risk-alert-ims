@@ -320,6 +320,7 @@ class TestCore:
             new_path = database_manager.rename_database(db_path, 'renamed_db')
             assert os.path.exists(new_path), '重命名后库文件不存在'
             assert not os.path.exists(db_path), '原库文件未移除'
+            assert os.path.basename(new_path).startswith(settings.INDIVIDUAL_DB_PREFIX), '新库名未遵循 individual 前缀约定'
 
             new_stem = os.path.splitext(os.path.basename(new_path))[0]
             new_evidence = os.path.join(settings.STORAGE_DIR, 'evidence_' + new_stem)

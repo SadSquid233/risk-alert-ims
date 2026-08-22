@@ -20,11 +20,11 @@ else:
 DATA_DIR = os.path.join(DATA_ROOT, 'data')
 STORAGE_DIR = os.path.join(DATA_ROOT, 'storage')
 
-DATABASE_PATH = os.path.join(DATA_DIR, 'risk_alert_{}.db'.format(PRODUCT_NAME))
+DATABASE_PATH = os.path.join(DATA_DIR, '{}_{}.db'.format(PRODUCT_NAME, 'default'))
 
 # individual 方向数据库文件命名前缀：data/ 下以此前缀开头的 *.db 视为可切换的 individual 数据库
-# （risk_alert_collective.db 等非 individual 库不会被列入管理列表）
-INDIVIDUAL_DB_PREFIX = 'risk_alert_individual'
+# （collective_default.db、accounts.db 等非 individual 库不会被列入管理列表）
+INDIVIDUAL_DB_PREFIX = 'individual'
 
 # 全局账户库：与风险数据库完全解耦的系统级账号存储
 ACCOUNTS_DB_PATH = os.path.join(DATA_DIR, 'accounts.db')
