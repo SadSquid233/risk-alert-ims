@@ -7,6 +7,8 @@
 ## 项目特有约定
 
 - 仅开发 individual 方向；collective 分支内容一律不动。
+- 功能修改不留余地：除非用户事先明确要求保留旧行为或兼容旧版本，否则直接按新需求实施，不维护旧格式/旧行为的兼容逻辑，不做多余的回退分支。
+- 命名统一：数据库文件与用户可见命名一律不使用 `risk_alert` 前缀；individual 库遵循 `individual_<名>.db`（默认 `individual_default.db`）命名规则。
 
 ## 常用命令
 
@@ -18,4 +20,4 @@
 - 路径锚点：`config/settings.py` 的 `DATA_ROOT`——源码运行指向项目根目录，exe 运行指向 Main 同级 `Internal/`。
 - 全局账户库：`data/accounts.db`（默认种子管理员 `admin` / `123456`，与风险数据库解耦）。
 - 多数据库：`data/individual_*.db`，当前活动库由 `services/database_manager.py` 管理，各 Repository 默认绑定活动库。
-- 风险评级：综合评分公式与实体评级口径见 `PROJECT_MEMORY.md`「风险评级规则」章节。
+- 风险评级：综合评分 = (法律评分 + 道德评分) / 2 × 严重程度权重，实体评级取最高证据保底，仅 approved 证据参与。
