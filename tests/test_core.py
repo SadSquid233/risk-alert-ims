@@ -36,22 +36,38 @@ class TestCore:
         self.test_db_path = tempfile.mktemp(suffix='.db')
         self.test_storage_path = tempfile.mkdtemp()
         self.test_accounts_path = tempfile.mktemp(suffix='_accounts.db')
+        self.test_data_dir = tempfile.mkdtemp()
 
-        from config.settings import DATABASE_PATH, FILE_STORAGE_PATH, ACCOUNTS_DB_PATH
+        from config.settings import (
+            DATABASE_PATH, FILE_STORAGE_PATH, ACCOUNTS_DB_PATH,
+            DATA_DIR, STORAGE_DIR, DATABASE_CONFIG_PATH, RECYCLE_BIN_DIR
+        )
         self.original_db_path = DATABASE_PATH
         self.original_storage_path = FILE_STORAGE_PATH
         self.original_accounts_path = ACCOUNTS_DB_PATH
+        self.original_data_dir = DATA_DIR
+        self.original_storage_dir = STORAGE_DIR
+        self.original_db_config_path = DATABASE_CONFIG_PATH
+        self.original_recycle_bin_dir = RECYCLE_BIN_DIR
 
         import config.settings
         config.settings.DATABASE_PATH = self.test_db_path
         config.settings.FILE_STORAGE_PATH = self.test_storage_path
         config.settings.ACCOUNTS_DB_PATH = self.test_accounts_path
+        config.settings.DATA_DIR = self.test_data_dir
+        config.settings.STORAGE_DIR = self.test_storage_path
+        config.settings.DATABASE_CONFIG_PATH = os.path.join(self.test_data_dir, 'database_config.json')
+        config.settings.RECYCLE_BIN_DIR = os.path.join(self.test_data_dir, 'recycle_bin')
 
     def cleanup_test_environment(self):
         import config.settings
         config.settings.DATABASE_PATH = self.original_db_path
         config.settings.FILE_STORAGE_PATH = self.original_storage_path
         config.settings.ACCOUNTS_DB_PATH = self.original_accounts_path
+        config.settings.DATA_DIR = self.original_data_dir
+        config.settings.STORAGE_DIR = self.original_storage_dir
+        config.settings.DATABASE_CONFIG_PATH = self.original_db_config_path
+        config.settings.RECYCLE_BIN_DIR = self.original_recycle_bin_dir
 
         if os.path.exists(self.test_db_path):
             os.remove(self.test_db_path)
@@ -59,6 +75,8 @@ class TestCore:
             shutil.rmtree(self.test_storage_path)
         if os.path.exists(self.test_accounts_path):
             os.remove(self.test_accounts_path)
+        if os.path.exists(self.test_data_dir):
+            shutil.rmtree(self.test_data_dir)
     
     def log_result(self, test_name, success, message):
         status = '✅' if success else '❌'
@@ -281,6 +299,53 @@ class TestCore:
             self.log_result('报告生成测试', False, str(e))
         except Exception as e:
             self.log_result('报告生成测试', False, f'异常: {str(e)}')
+
+    def test_rename_database(self):
+        """重命名当前数据库：库文件与证据目录同步改名，活动库/配置保持指向新库"""
+        from services.database_manager import database_manager
+        from config.active_db import get_active_db_path, reset as reset_active_db
+        from repositories.schema import create_tables
+        import config.settings as settings
+        try:
+            reset_active_db()
+            db_path = database_manager.create_database('rename_test')
+            old_stem = os.path.splitext(os.path.basename(db_path))[0]
+            old_evidence = os.path.join(settings.STORAGE_DIR, 'evidence_' + old_stem)
+            os.makedirs(old_evidence)
+            marker = os.path.join(old_evidence, 'marker.txt')
+            with open(marker, 'w', encoding='utf-8') as f:
+                f.write('x')
+
+            database_manager.switch_to(db_path)
+            new_path = database_manager.rename_database(db_path, 'renamed_db')
+            assert os.path.exists(new_path), '重命名后库文件不存在'
+            assert not os.path.exists(db_path), '原库文件未移除'
+
+            new_stem = os.path.splitext(os.path.basename(new_path))[0]
+            new_evidence = os.path.join(settings.STORAGE_DIR, 'evidence_' + new_stem)
+            assert os.path.exists(new_evidence), '证据目录未同步改名'
+            assert not os.path.exists(old_evidence), '原证据目录未移除'
+            assert os.path.exists(os.path.join(new_evidence, 'marker.txt')), '证据文件未随目录迁移'
+
+            assert os.path.normpath(get_active_db_path()) == os.path.normpath(new_path), '活动库未保持指向新库'
+            config = database_manager._load_config()
+            assert config.get('last_database') == os.path.basename(new_path), '上次使用记录未更新'
+
+            # 默认库不可重命名
+            create_tables(settings.DATABASE_PATH)
+            try:
+                database_manager.rename_database(settings.DATABASE_PATH, 'any_name')
+                assert False, '默认库不应允许重命名'
+            except ValueError:
+                pass
+
+            self.log_result('重命名数据库测试', True, f'重命名成功：{os.path.basename(new_path)}')
+        except AssertionError as e:
+            self.log_result('重命名数据库测试', False, str(e))
+        except Exception as e:
+            self.log_result('重命名数据库测试', False, f'异常: {str(e)}')
+        finally:
+            reset_active_db()
     
     def run_all_tests(self):
         print('\n' + '=' * 60)
@@ -291,6 +356,7 @@ class TestCore:
         self.test_user_register()
         self.test_entity_management()
         self.test_evidence_management()
+        self.test_rename_database()
         self.test_risk_calculation()
         self.test_report_generation()
         

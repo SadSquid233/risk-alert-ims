@@ -420,6 +420,7 @@ class MainWindow:
         db_menu = tk.Menu(menubar, tearoff=0)
         db_menu.add_command(label='新建数据库…', command=self._create_database)
         db_menu.add_command(label='打开数据库…', command=self._open_database)
+        db_menu.add_command(label='重命名当前数据库…', command=self._rename_database)
         db_menu.add_separator()
         db_menu.add_command(label='导入数据库…', command=self._import_database)
         db_menu.add_command(label='导出当前数据库…', command=self._export_database)
@@ -766,6 +767,28 @@ class MainWindow:
         database_manager.switch_to(db_path)
         self._rebind_services()
         self._reload_after_db_change(f'已打开数据库：{os.path.basename(db_path)}')
+
+    def _rename_database(self):
+        """重命名当前活动数据库：库文件与证据目录同步改名，保持活动状态"""
+        db_path = database_manager.get_active_db_path()
+        if os.path.normpath(db_path) == os.path.normpath(DATABASE_PATH):
+            messagebox.showwarning('提示', '默认数据库不可重命名')
+            return
+
+        new_name = simpledialog.askstring(
+            '重命名当前数据库',
+            f'当前数据库：{os.path.basename(db_path)}\n\n请输入新数据库名称：',
+            parent=self.root)
+        if not new_name:
+            return
+
+        try:
+            new_path = database_manager.rename_database(db_path, new_name)
+        except ValueError as e:
+            messagebox.showerror('重命名失败', str(e))
+            return
+        self._rebind_services()
+        self._reload_after_db_change(f'数据库已重命名：{os.path.basename(new_path)}')
 
     def _switch_database(self, db_path):
         """切换活动数据库（全局账户系统，切换无需重新登录）"""

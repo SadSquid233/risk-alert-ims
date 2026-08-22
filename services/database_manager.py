@@ -135,6 +135,52 @@ class DatabaseManager:
             self._save_last_used(os.path.basename(settings.DATABASE_PATH))
         return trash_db
 
+    def rename_database(self, db_path, new_name):
+        """重命名数据库：同步重命名库文件与对应证据目录，并保持其为活动库
+
+        命名沿用 individual 前缀约定（risk_alert_individual_<新名称>.db），
+        自动避免重名；默认数据库不可重命名（与删除规则一致）。
+        """
+        db_path = os.path.normpath(db_path)
+        if not os.path.exists(db_path):
+            raise ValueError('数据库文件不存在')
+        if os.path.normpath(db_path) == os.path.normpath(settings.DATABASE_PATH):
+            raise ValueError('默认数据库不可重命名')
+
+        old_stem = self._db_stem(db_path)
+        if not old_stem.startswith(settings.INDIVIDUAL_DB_PREFIX):
+            raise ValueError('不是有效的 individual 数据库文件')
+
+        new_name = self._sanitize_name(new_name)
+        new_stem = '{}_{}'.format(settings.INDIVIDUAL_DB_PREFIX, new_name)
+        if new_stem == old_stem:
+            raise ValueError('新名称与原名称相同，无需重命名')
+
+        new_path = self.unique_path(os.path.join(
+            settings.DATA_DIR, new_stem + '.db'))
+
+        # 证据目录与库文件名一一对应，必须同步改名
+        old_evidence = os.path.join(settings.STORAGE_DIR, 'evidence_' + old_stem)
+        new_evidence = os.path.join(settings.STORAGE_DIR, 'evidence_' + self._db_stem(new_path))
+        if os.path.exists(new_evidence):
+            raise ValueError('目标证据目录已存在：{}'.format(os.path.basename(new_evidence)))
+
+        os.rename(db_path, new_path)
+        try:
+            if os.path.exists(old_evidence):
+                os.rename(old_evidence, new_evidence)
+        except Exception:
+            # 证据目录改名失败时回滚库文件改名，避免数据半套状态
+            os.rename(new_path, db_path)
+            raise
+
+        # 若重命名的是当前活动库，保持其活动状态并更新上次使用记录
+        if os.path.normpath(get_active_db_path()) == db_path:
+            set_active_db_path(new_path)
+            self._save_last_used(os.path.basename(new_path))
+
+        return new_path
+
     # ---------- 持久化 ----------
     def _load_config(self):
         try:

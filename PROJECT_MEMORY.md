@@ -2,6 +2,12 @@
 
 ## 关键架构决策
 
+### 重命名当前数据库（2026-08-22）
+- 需求：菜单提供「重命名当前数据库」功能，重命名后数据完整保留。
+- 实现：`services/database_manager.py` 新增 `DatabaseManager.rename_database`——库文件与对应证据目录 `storage/evidence_<库名>/` **同步改名**（二者必须一致，否则附件失效）；重命名后保持其活动库状态并更新 `database_config.json` 的上次使用记录；名称沿用 `risk_alert_individual_<名>.db` 命名约定并自动避重；**默认库不可重命名**（与删除规则一致，避免默认回退路径失效）；证据目录改名失败时回滚库文件改名，避免半套状态。
+- UI：`ui/main_window.py` 数据库菜单新增「重命名当前数据库…」，复用 `_rebind_services` + `_reload_after_db_change` 刷新。
+- 测试：`tests/test_core.py` 新增重命名用例（库/证据目录同步、活动库与配置保持、默认库拒绝），测试环境补充隔离 DATA_DIR/STORAGE_DIR/配置路径。
+
 ### 打包发布结构：Main + Internal（2026-08-11）
 - 需求：PyCharm 源码开发与 exe 使用并存；升级 exe 时不得误删数据。
 - 目录结构：`RiskAlertIMS/Main/` 放程序（exe + _internal，升级时整体替换），`RiskAlertIMS/Internal/` 放数据（data/ + storage/，升级永不触碰）。
