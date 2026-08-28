@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 from datetime import datetime
 from repositories.account_repo import AccountRepository
 
@@ -12,14 +13,19 @@ class AuthService:
     def _hash_password(self, password):
         return hashlib.sha256(password.encode()).hexdigest()
 
+    def _verify_password(self, password, password_hash):
+        """常量时间比较口令哈希，避免定时侧信道泄露口令差异"""
+        return hmac.compare_digest(self._hash_password(password), password_hash)
+
     def login(self, username, password):
         user = self.db_repo.get_user_by_username(username)
         if not user:
-            return None, '用户不存在'
-        
-        password_hash = self._hash_password(password)
-        if user.password_hash != password_hash:
-            return None, '密码错误'
+            # 用户不存在时也执行一次哈希比较，均衡耗时，避免时序侧信道
+            self._verify_password(password, '0' * 64)
+            return None, '用户名或密码错误'
+
+        if not self._verify_password(password, user.password_hash):
+            return None, '用户名或密码错误'
         
         user.last_login = datetime.now().isoformat()
         self.db_repo.update_user(user)
@@ -39,10 +45,7 @@ class AuthService:
 
     def change_password(self, user_id, old_password, new_password):
         user = self.db_repo.get_user_by_id(user_id)
-        if not user:
-            return False, '用户不存在'
-        
-        if user.password_hash != self._hash_password(old_password):
+        if not user or not self._verify_password(old_password, user.password_hash):
             return False, '旧密码错误'
         
         user.password_hash = self._hash_password(new_password)
