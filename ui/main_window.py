@@ -23,6 +23,24 @@ def display_db_name(db_path):
     return name[:-3] if name.lower().endswith('.db') else name
 
 
+def lock_treeview_columns(tree):
+    """禁止通过拖动/双击列分隔线调整 Treeview 列宽，保留正常点击选择。
+
+    ttk.Treeview 的列宽拖动由类绑定在“分隔线”区域启动，这里在控件级
+    拦截分隔线上的鼠标操作并返回 break，使类绑定不执行。
+    """
+    def _block_separator(event):
+        try:
+            region = tree.identify('region', event.x, event.y)
+        except tk.TclError:
+            return None
+        return 'break' if region == 'separator' else None
+
+    tree.bind('<Button-1>', _block_separator)
+    tree.bind('<Double-Button-1>', _block_separator, add='+')
+    tree.bind('<Motion>', _block_separator, add='+')
+
+
 class EntityFilterDialog(tk.Toplevel):
     """实体筛选面板：自由增删筛选条件，按字段过滤实体列表"""
 
@@ -536,6 +554,7 @@ class MainWindow:
         self.entity_tree.pack(fill=tk.BOTH, expand=True, padx=5)
 
         self.entity_tree.bind('<<TreeviewSelect>>', self._on_entity_select)
+        lock_treeview_columns(self.entity_tree)
 
         # 实体列表底部按钮区：新建 / 编辑 / 删除
         entity_btn_frame = ttk.Frame(parent)
@@ -657,6 +676,7 @@ class MainWindow:
 
         # 单击只选中行，双击才打开证据详情查看
         self.evidence_tree.bind('<Double-1>', self._on_evidence_select)
+        lock_treeview_columns(self.evidence_tree)
 
         btn_frame = ttk.Frame(self.evidence_list_frame)
         btn_frame.pack(fill=tk.X, padx=10, pady=5)
@@ -1233,6 +1253,7 @@ class MainWindow:
         scrollbar1.grid(row=0, column=1, sticky='ns')
         frame1.grid_rowconfigure(0, weight=1)
         frame1.grid_columnconfigure(0, weight=1)
+        lock_treeview_columns(self.rejected_tree)
 
         for item in rejected:
             desc = item.get('description', '')
@@ -1274,6 +1295,7 @@ class MainWindow:
         scrollbar2.grid(row=0, column=1, sticky='ns')
         frame2.grid_rowconfigure(0, weight=1)
         frame2.grid_columnconfigure(0, weight=1)
+        lock_treeview_columns(self.duplicate_tree)
 
         for rec in duplicates:
             entity = self.entity_service.get_entity(rec.get('entity_id')) if rec.get('entity_id') else None
@@ -1943,6 +1965,7 @@ class UserManagementDialog:
         self.user_tree.column('created', width=150, anchor=tk.CENTER)
 
         self.user_tree.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        lock_treeview_columns(self.user_tree)
 
         btn_frame = ttk.Frame(self.top)
         btn_frame.pack(fill=tk.X, padx=10, pady=5)
