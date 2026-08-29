@@ -1370,14 +1370,14 @@ class EntityDialog:
         self.entity_type_combobox = ttk.Combobox(form_frame, textvariable=self.entity_type_var,
                                                   values=list(ENTITY_TYPES.values()), width=27, state='readonly')
         self.entity_type_combobox.grid(row=2, column=1, pady=5)
+        ttk.Button(form_frame, text='?', width=3, command=self._show_type_help).grid(
+            row=2, column=2, padx=(5, 0), pady=5)
 
         tk.Label(form_frame, text='涉及范围：').grid(row=3, column=0, sticky='e', pady=5)
         self.scope_var = tk.StringVar()
         self.scope_combobox = ttk.Combobox(form_frame, textvariable=self.scope_var,
                                            values=list(INDUSTRIES.values()), width=27, state='readonly')
         self.scope_combobox.grid(row=3, column=1, pady=5)
-        ttk.Button(form_frame, text='?', width=3, command=self._show_type_help).grid(
-            row=3, column=2, padx=(5, 0), pady=5)
 
         tk.Label(form_frame, text='领域细分：').grid(row=4, column=0, sticky='e', pady=5)
         self.scope_detail_entry = ttk.Entry(form_frame, width=30)
