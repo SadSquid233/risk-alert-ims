@@ -9,7 +9,10 @@ from services.auth_service import AuthService
 from services.database_service import DatabaseService
 from services.database_manager import database_manager
 from utils.industry_utils import get_industry_name, truncate_text
-from config.settings import THREAT_LEVELS, SEVERITY_LEVELS, ENTITY_TYPES, EVIDENCE_STATUS, INDUSTRIES, USER_ROLES, DATABASE_PATH
+from config.settings import (
+    THREAT_LEVELS, SEVERITY_LEVELS, ENTITY_TYPES, ENTITY_TYPE_HELP,
+    EVIDENCE_STATUS, INDUSTRIES, USER_ROLES, DATABASE_PATH
+)
 
 
 class EntityFilterDialog(tk.Toplevel):
@@ -1373,6 +1376,8 @@ class EntityDialog:
         self.scope_combobox = ttk.Combobox(form_frame, textvariable=self.scope_var,
                                            values=list(INDUSTRIES.values()), width=27, state='readonly')
         self.scope_combobox.grid(row=3, column=1, pady=5)
+        ttk.Button(form_frame, text='?', width=3, command=self._show_type_help).grid(
+            row=3, column=2, padx=(5, 0), pady=5)
 
         tk.Label(form_frame, text='领域细分：').grid(row=4, column=0, sticky='e', pady=5)
         self.scope_detail_entry = ttk.Entry(form_frame, width=30)
@@ -1400,6 +1405,20 @@ class EntityDialog:
                 self.scope_detail_entry.insert(0, entity.scope_detail)
             if entity.description:
                 self.description_text.insert(tk.END, entity.description)
+
+    def _show_type_help(self):
+        """显示实体类型释义：按登记形式判定，帮助用户选择类型"""
+        win = tk.Toplevel(self.top)
+        win.title('实体类型释义')
+        win.geometry('520x340')
+        win.transient(self.top)
+        txt = tk.Text(win, wrap=tk.WORD, padx=10, pady=10)
+        txt.insert(tk.END, '类型判定原则：看登记形式，不看性质。\n\n')
+        for key in ENTITY_TYPES:
+            txt.insert(tk.END, '• ' + ENTITY_TYPE_HELP.get(key, '') + '\n\n')
+        txt.config(state=tk.DISABLED)
+        txt.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        ttk.Button(win, text='关闭', command=win.destroy).pack(pady=6)
 
     def _save(self):
         nickname = self.nickname_entry.get().strip()

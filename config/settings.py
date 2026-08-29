@@ -83,10 +83,23 @@ SEVERITY_WEIGHTS = {
 
 ENTITY_TYPES = {
     'individual': '个人',
+    'company': '公司',
     'organization': '组织',
     'group': '团体',
     'region': '地域',
-    'thing': '事物'
+    'thing': '事物',
+    'other': '其他'
+}
+
+# 实体类型释义（按登记形式判定，用于录入界面的帮助说明）
+ENTITY_TYPE_HELP = {
+    'individual': '个人：自然人。',
+    'company': '公司：以企业法人/营业执照形式登记的单位，如国企、私企、外企、个体户、工作室。',
+    'organization': '组织：非企业登记形式的正式单位/机构，如政府机关、事业单位、学校、医院、协会、NGO、民办非企业单位。',
+    'group': '团体：无独立登记、由人群组成的集合，如乐队、组合、粉丝群、团伙、球队。',
+    'region': '地域：地区、地点、场所。',
+    'thing': '事物：物品、平台、作品、事件等非人非组织的对象。',
+    'other': '其他：以上都不符合时使用；单位类拿不准登记性质时默认归「组织」。'
 }
 
 EVIDENCE_STATUS = {
