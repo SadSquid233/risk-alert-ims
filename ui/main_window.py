@@ -409,6 +409,7 @@ class MainWindow:
         self.database_service = DatabaseService()
         self.permissions = self.auth_service.get_user_permissions(user.role)
         self.current_filters = {}  # 当前生效的筛选条件
+        self.current_entity_id = None  # 当前选中的实体
 
         self.root.title(f'风险警示信息管理系统 - {user.username}')
         self.root.geometry('1200x800')
@@ -533,6 +534,7 @@ class MainWindow:
     def _create_detail_panel(self, parent):
         notebook = ttk.Notebook(parent)
         notebook.pack(fill=tk.BOTH, expand=True)
+        self.detail_notebook = notebook
 
         self.entity_detail_frame = ttk.Frame(notebook)
         self.evidence_list_frame = ttk.Frame(notebook)
@@ -545,6 +547,35 @@ class MainWindow:
         self._create_entity_detail_widgets()
         self._create_evidence_list_widgets()
         self._create_report_widgets()
+        self._create_detail_placeholder(parent)
+        # 初始未选中实体：隐藏页签，显示空面板提示
+        self._show_detail_placeholder()
+
+    def _create_detail_placeholder(self, parent):
+        """未选择实体时的空面板：明显文字提示，页签整体隐藏"""
+        self.placeholder_frame = ttk.Frame(parent)
+        ttk.Label(
+            self.placeholder_frame,
+            text='未选择实体\n\n请先在左侧列表中选择实体，\n再查看其详情、证据与分析报告',
+            font=('微软雅黑', 12),
+            foreground='gray',
+            justify=tk.CENTER,
+        ).pack(expand=True)
+
+    def _show_detail_placeholder(self):
+        """隐藏详情页签组，显示未选择实体的空面板"""
+        if hasattr(self, 'detail_notebook'):
+            self.detail_notebook.pack_forget()
+        if hasattr(self, 'placeholder_frame'):
+            self.placeholder_frame.pack(fill=tk.BOTH, expand=True)
+
+    def _show_detail_panels(self):
+        """选中实体后：隐藏空面板，恢复页签组并默认切到「实体详情」"""
+        if hasattr(self, 'placeholder_frame'):
+            self.placeholder_frame.pack_forget()
+        if hasattr(self, 'detail_notebook'):
+            self.detail_notebook.pack(fill=tk.BOTH, expand=True)
+            self.detail_notebook.select(self.entity_detail_frame)
 
     def _create_entity_detail_widgets(self):
         form_frame = ttk.Frame(self.entity_detail_frame)
@@ -914,6 +945,10 @@ class MainWindow:
                 get_industry_name(entity.scope),
                 THREAT_LEVELS.get(entity.threat_level, entity.threat_level)
             ))
+        # 列表重建后若无选中实体，右侧详情区回到空面板状态
+        if not self.entity_tree.selection():
+            self.current_entity_id = None
+            self._show_detail_placeholder()
 
     def _show_filter_dialog(self):
         """打开筛选条件面板"""
@@ -951,14 +986,29 @@ class MainWindow:
                 get_industry_name(entity.scope),
                 THREAT_LEVELS.get(entity.threat_level, entity.threat_level)
             ))
+        if not self.entity_tree.selection():
+            self.current_entity_id = None
+            self._show_detail_placeholder()
 
     def _on_entity_select(self, event):
         selection = self.entity_tree.selection()
         if selection:
             self.current_entity_id = selection[0]
+            self._show_detail_panels()
             self._load_entity_detail(self.current_entity_id)
             self._load_evidences(self.current_entity_id)
             self._generate_report(self.current_entity_id)
+        else:
+            # 取消选中：回到未选择实体状态，清空右侧内容并显示空面板
+            self.current_entity_id = None
+            for lbl in self.entity_labels.values():
+                lbl.config(text='')
+            if hasattr(self, 'evidence_tree'):
+                for item in self.evidence_tree.get_children():
+                    self.evidence_tree.delete(item)
+            if hasattr(self, 'report_text'):
+                self.report_text.delete(1.0, tk.END)
+            self._show_detail_placeholder()
 
     def _load_entity_detail(self, entity_id):
         entity = self.entity_service.get_entity(entity_id)
