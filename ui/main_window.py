@@ -427,14 +427,18 @@ class MainWindow:
             manage_menu.add_command(label='待定区域', command=self._show_rejected_panel)
         menubar.add_cascade(label='管理', menu=manage_menu)
 
-        # 数据库菜单（多数据库管理）：新建/打开/重命名/导入/导出/删除 归为同一区块
+        # 数据库菜单（多数据库管理）：基础操作区块 + 导入/导出子菜单 + 切换数据库
         db_menu = tk.Menu(menubar, tearoff=0)
         db_menu.add_command(label='新建数据库…', command=self._create_database)
         db_menu.add_command(label='打开数据库…', command=self._open_database)
         db_menu.add_command(label='重命名当前数据库…', command=self._rename_database)
-        db_menu.add_command(label='导入数据库…', command=self._import_database)
-        db_menu.add_command(label='导出当前数据库…', command=self._export_database)
         db_menu.add_command(label='删除数据库…', command=self._delete_database)
+        db_menu.add_separator()
+        # 导入/导出 独立为同级子菜单，位于删除之后、切换数据库之前
+        import_export_menu = tk.Menu(db_menu, tearoff=0)
+        import_export_menu.add_command(label='导入数据库…', command=self._import_database)
+        import_export_menu.add_command(label='导出当前数据库…', command=self._export_database)
+        db_menu.add_cascade(label='导入/导出', menu=import_export_menu)
         db_menu.add_separator()
         self.switch_menu = tk.Menu(db_menu, tearoff=0)
         db_menu.add_cascade(label='切换数据库', menu=self.switch_menu)
@@ -446,7 +450,7 @@ class MainWindow:
         menubar.add_cascade(label='设置', menu=settings_menu)
 
         # 登记菜单，随主题切换同步刷新配色
-        for menu in (menubar, manage_menu, db_menu, self.switch_menu, settings_menu):
+        for menu in (menubar, manage_menu, db_menu, import_export_menu, self.switch_menu, settings_menu):
             theme_manager.register_menu(menu)
         self._refresh_db_menu()
 
