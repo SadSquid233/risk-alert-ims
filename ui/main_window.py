@@ -476,18 +476,42 @@ class MainWindow:
         self.logout_button = ttk.Button(status_frame, text='退出登录', command=self._logout)
         self.logout_button.pack(side=tk.LEFT, padx=10)
 
-        # 左右分栏：左侧固定默认宽度（300px），不可拖动调整；右侧自适应剩余空间
-        main_content = ttk.Frame(self.root)
+        main_content = ttk.PanedWindow(self.root, orient=tk.HORIZONTAL)
         main_content.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
+        self.main_content = main_content
 
         left_frame = ttk.Frame(main_content, width=300)
-        right_frame = ttk.Frame(main_content)
-        left_frame.pack_propagate(False)  # 锁定左栏宽度，内容不撑开
-        left_frame.pack(side=tk.LEFT, fill=tk.Y)
-        right_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        right_frame = ttk.Frame(main_content, width=900)
+
+        main_content.add(left_frame, weight=1)
+        main_content.add(right_frame, weight=3)
 
         self._create_entity_list(left_frame)
         self._create_detail_panel(right_frame)
+        # 锁定左栏宽度：先按原权重完成初始布局（得到默认宽度），记录后禁止拖动分隔条，
+        # 并在窗口缩放时强制保持该宽度，剩余空间全部由右栏吸收
+        self.root.update()
+        self._locked_left_width = left_frame.winfo_width()
+        main_content.bind('<Button-1>', self._block_left_sash_drag)
+        main_content.bind('<Motion>', self._block_left_sash_drag)
+        main_content.bind('<Configure>', self._lock_left_width)
+
+    def _block_left_sash_drag(self, event):
+        """拦截分隔条上的鼠标操作，禁止拖动调整左栏宽度"""
+        try:
+            sash_x = self.main_content.sashpos(0)
+        except tk.TclError:
+            return None
+        if abs(event.x - sash_x) < 6:
+            return 'break'
+        return None
+
+    def _lock_left_width(self, event):
+        """窗口缩放时保持左栏默认宽度不变，剩余空间由右栏吸收"""
+        try:
+            self.main_content.sashpos(0, self._locked_left_width)
+        except tk.TclError:
+            pass
 
     def _create_entity_list(self, parent):
         ttk.Label(parent, text='实体列表').pack(pady=5)
