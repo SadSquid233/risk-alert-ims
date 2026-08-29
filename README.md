@@ -209,6 +209,8 @@ python -m PyInstaller --noconfirm --clean --windowed --name RiskAlertIMS \
 
 打包后整理目录：将 `dist\RiskAlertIMS\Main\RiskAlertIMS\` 下的 `RiskAlertIMS.exe` 与 `_internal` 上移一层，得到标准 `Main` 结构。
 
+打包后冒烟验证：启动 `Main\RiskAlertIMS.exe`，确认窗口正常打开、`Internal\data` 数据完整落位且未生成旧前缀库文件，再关闭程序。
+
 ### 首次发布数据准备
 
 1. 创建 `Internal\data`、`Internal\storage`
