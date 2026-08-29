@@ -476,14 +476,15 @@ class MainWindow:
         self.logout_button = ttk.Button(status_frame, text='退出登录', command=self._logout)
         self.logout_button.pack(side=tk.LEFT, padx=10)
 
-        main_content = ttk.PanedWindow(self.root, orient=tk.HORIZONTAL)
+        # 左右分栏：左侧固定默认宽度（300px），不可拖动调整；右侧自适应剩余空间
+        main_content = ttk.Frame(self.root)
         main_content.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
 
         left_frame = ttk.Frame(main_content, width=300)
-        right_frame = ttk.Frame(main_content, width=900)
-
-        main_content.add(left_frame, weight=1)
-        main_content.add(right_frame, weight=3)
+        right_frame = ttk.Frame(main_content)
+        left_frame.pack_propagate(False)  # 锁定左栏宽度，内容不撑开
+        left_frame.pack(side=tk.LEFT, fill=tk.Y)
+        right_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         self._create_entity_list(left_frame)
         self._create_detail_panel(right_frame)
