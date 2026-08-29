@@ -31,7 +31,7 @@ _PALETTES = {
         'select_bg': '#0078d7',
         'select_fg': '#ffffff',
         'tree_heading_bg': '#ececec',
-        'tree_heading_fg': '#666666',
+        'tree_heading_fg': '#000000',
         'tree_heading_active': '#dcdcdc',
         'tab_bg': '#ececec',
         'tab_selected': '#ffffff',
@@ -55,7 +55,7 @@ _PALETTES = {
         'select_bg': '#0078d7',
         'select_fg': '#ffffff',
         'tree_heading_bg': '#3c3f41',
-        'tree_heading_fg': '#a0a0a0',
+        'tree_heading_fg': '#ffffff',
         'tree_heading_active': '#4a4d4f',
         'tab_bg': '#3c3f41',
         'tab_selected': '#2b2b2b',
@@ -266,8 +266,10 @@ class ThemeManager:
         style.map('Treeview',
                   background=[('selected', p['select_bg'])],
                   foreground=[('selected', p['select_fg'])])
+        # 列名加粗并使用更突出的文字颜色，与正文内容区分
         style.configure('Treeview.Heading', background=p['tree_heading_bg'],
-                        foreground=p['tree_heading_fg'], relief='flat')
+                        foreground=p['tree_heading_fg'], relief='flat',
+                        font=('', 9, 'bold'))
         style.map('Treeview.Heading',
                   background=[('active', p['tree_heading_active'])])
 
