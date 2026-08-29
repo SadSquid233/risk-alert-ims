@@ -39,8 +39,6 @@ class AppearanceSettingsDialog(tk.Toplevel):
         self.system_hint = ttk.Label(self, text='', foreground='gray')
         self.system_hint.pack(anchor='w', padx=36, pady=4)
 
-        ttk.Label(self, text='选择后立即生效，无需重启程序。', foreground='gray').pack(pady=(2, 6))
-
         ttk.Button(self, text='关闭', command=self.destroy).pack(pady=8)
         self._update_hint()
 

@@ -278,7 +278,11 @@ class ThemeManager:
     def _restyle_widgets(self, widget):
         p = _PALETTES[self.mode]
         for child in widget.winfo_children():
-            if isinstance(child, tk.Text):
+            if isinstance(child, ttk.Widget):
+                # ttk 控件由 ttk 样式系统管理（部分 ttk 控件是 tk 控件子类，
+                # 如 ttk.Entry 继承 tk.Entry），不能按 tk 方式设置颜色，跳过。
+                pass
+            elif isinstance(child, tk.Text):
                 child.configure(bg=p['text_bg'], fg=p['text_fg'], insertbackground=p['fg'],
                                 selectbackground=p['select_bg'], selectforeground=p['select_fg'])
             elif isinstance(child, tk.Entry):
