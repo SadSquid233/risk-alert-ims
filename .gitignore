@@ -9,6 +9,7 @@ build/
 *.db
 storage/
 data/database_config.json
+data/theme_config.json
 data/recycle_bin/
 .idea/
 .vscode/

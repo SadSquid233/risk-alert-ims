@@ -9,10 +9,18 @@ from services.auth_service import AuthService
 from services.database_service import DatabaseService
 from services.database_manager import database_manager
 from utils.industry_utils import get_industry_name, truncate_text
+from ui.settings_window import AppearanceSettingsDialog
+from ui.theme import theme_manager
 from config.settings import (
     THREAT_LEVELS, SEVERITY_LEVELS, ENTITY_TYPES, ENTITY_TYPE_HELP,
     EVIDENCE_STATUS, INDUSTRIES, USER_ROLES, DATABASE_PATH
 )
+
+
+def display_db_name(db_path):
+    """用户可见的数据库名：去掉 .db 后缀"""
+    name = os.path.basename(db_path)
+    return name[:-3] if name.lower().endswith('.db') else name
 
 
 class EntityFilterDialog(tk.Toplevel):
@@ -211,7 +219,7 @@ class EntityFilterDialog(tk.Toplevel):
             '  但不匹配"音乐产业"（缺少"数字"）。\n\n'
             '【正则匹配】\n'
             '  输入Python正则表达式，匹配字段值。\n'
-            '  例：输入"张.\{0,2\}" → 匹配"张三丰"、"张三"，\n'
+            '  例：输入"张.\\{0,2\\}" → 匹配"张三丰"、"张三"，\n'
             '  但不匹配"张"（"."要求至少有一个字符）。\n'
             '  输入"^(王|李)" → 匹配以"王"或"李"开头的名称。'
         )
@@ -342,7 +350,7 @@ class DatabaseDeleteDialog(tk.Toplevel):
         ttk.Label(self, text='选择要移入回收站的数据库：').pack(pady=8)
         self.listbox = tk.Listbox(self, height=10)
         for db_path in databases:
-            self.listbox.insert(tk.END, os.path.basename(db_path))
+            self.listbox.insert(tk.END, display_db_name(db_path))
         self.listbox.pack(fill=tk.BOTH, expand=True, padx=10)
 
         btn_frame = ttk.Frame(self)
@@ -419,20 +427,27 @@ class MainWindow:
             manage_menu.add_command(label='待定区域', command=self._show_rejected_panel)
         menubar.add_cascade(label='管理', menu=manage_menu)
 
-        # 数据库菜单（多数据库管理）
+        # 数据库菜单（多数据库管理）：新建/打开/重命名/导入/导出/删除 归为同一区块
         db_menu = tk.Menu(menubar, tearoff=0)
         db_menu.add_command(label='新建数据库…', command=self._create_database)
         db_menu.add_command(label='打开数据库…', command=self._open_database)
         db_menu.add_command(label='重命名当前数据库…', command=self._rename_database)
-        db_menu.add_separator()
         db_menu.add_command(label='导入数据库…', command=self._import_database)
         db_menu.add_command(label='导出当前数据库…', command=self._export_database)
+        db_menu.add_command(label='删除数据库…', command=self._delete_database)
         db_menu.add_separator()
         self.switch_menu = tk.Menu(db_menu, tearoff=0)
         db_menu.add_cascade(label='切换数据库', menu=self.switch_menu)
-        db_menu.add_separator()
-        db_menu.add_command(label='删除数据库…', command=self._delete_database)
         menubar.add_cascade(label='数据库', menu=db_menu)
+
+        # 设置菜单：外观主题（跟随系统/浅色/深色）
+        settings_menu = tk.Menu(menubar, tearoff=0)
+        settings_menu.add_command(label='外观设置…', command=self._show_appearance_settings)
+        menubar.add_cascade(label='设置', menu=settings_menu)
+
+        # 登记菜单，随主题切换同步刷新配色
+        for menu in (menubar, manage_menu, db_menu, self.switch_menu, settings_menu):
+            theme_manager.register_menu(menu)
         self._refresh_db_menu()
 
         self.root.config(menu=menubar)
@@ -623,6 +638,10 @@ class MainWindow:
             if self.on_logout:
                 self.on_logout()
 
+    def _show_appearance_settings(self):
+        """打开外观设置窗口（主题配色：跟随系统/浅色/深色）"""
+        AppearanceSettingsDialog(self.root)
+
     def _export_database(self):
         """导出当前数据库及证据文件为 zip 压缩包"""
         # 输入自定义名称
@@ -698,7 +717,7 @@ class MainWindow:
                 self._show_merge_result(result)
             else:  # add（作为新库加入）
                 new_db = self.database_service.import_database_as_new(file_path)
-                new_name = os.path.basename(new_db)
+                new_name = display_db_name(new_db)
                 if messagebox.askyesno(
                         '切换数据库',
                         f'数据库已导入为新库：{new_name}\n\n'
@@ -752,7 +771,7 @@ class MainWindow:
             return
         database_manager.switch_to(db_path)
         self._rebind_services()
-        self._reload_after_db_change(f'数据库创建成功，已切换到：{os.path.basename(db_path)}')
+        self._reload_after_db_change(f'数据库创建成功，已切换到：{display_db_name(db_path)}')
 
     def _open_database(self):
         """打开外部 .db：复制进数据目录统一管理后切换"""
@@ -769,7 +788,7 @@ class MainWindow:
             return
         database_manager.switch_to(db_path)
         self._rebind_services()
-        self._reload_after_db_change(f'已打开数据库：{os.path.basename(db_path)}')
+        self._reload_after_db_change(f'已打开数据库：{display_db_name(db_path)}')
 
     def _rename_database(self):
         """重命名当前活动数据库：库文件与证据目录同步改名，保持活动状态"""
@@ -780,7 +799,7 @@ class MainWindow:
 
         new_name = simpledialog.askstring(
             '重命名当前数据库',
-            f'当前数据库：{os.path.basename(db_path)}\n\n请输入新数据库名称：',
+            f'当前数据库：{display_db_name(db_path)}\n\n请输入新数据库名称：',
             parent=self.root)
         if not new_name:
             return
@@ -791,7 +810,7 @@ class MainWindow:
             messagebox.showerror('重命名失败', str(e))
             return
         self._rebind_services()
-        self._reload_after_db_change(f'数据库已重命名：{os.path.basename(new_path)}')
+        self._reload_after_db_change(f'数据库已重命名：{display_db_name(new_path)}')
 
     def _switch_database(self, db_path):
         """切换活动数据库（全局账户系统，切换无需重新登录）"""
@@ -801,7 +820,7 @@ class MainWindow:
             messagebox.showerror('切换失败', str(e))
             return
         self._rebind_services()
-        self._reload_after_db_change(f'已切换到数据库：{os.path.basename(db_path)}')
+        self._reload_after_db_change(f'已切换到数据库：{display_db_name(db_path)}')
 
     def _delete_database(self):
         """删除数据库：移入程序内回收站（可恢复）；默认库不可删除"""
@@ -821,7 +840,7 @@ class MainWindow:
 
         if not messagebox.askyesno(
                 '确认删除',
-                f'确定要将数据库「{os.path.basename(db_path)}」及其证据文件移入回收站吗？\n（可从回收站恢复）'):
+                f'确定要将数据库「{display_db_name(db_path)}」及其证据文件移入回收站吗？\n（可从回收站恢复）'):
             return
 
         try:
@@ -830,14 +849,14 @@ class MainWindow:
             messagebox.showerror('删除失败', str(e))
             return
         self._rebind_services()
-        self._reload_after_db_change(f'数据库已移入回收站：{os.path.basename(db_path)}')
+        self._reload_after_db_change(f'数据库已移入回收站：{display_db_name(db_path)}')
 
     def _refresh_db_menu(self):
         """重建“切换数据库”子菜单：列出所有 individual 库，当前活动库打勾"""
         self.switch_menu.delete(0, tk.END)
         active_path = os.path.normpath(database_manager.get_active_db_path())
         for db_path in database_manager.list_databases():
-            name = os.path.basename(db_path)
+            name = display_db_name(db_path)
             label = f'✓ {name}' if os.path.normpath(db_path) == active_path else f'   {name}'
             self.switch_menu.add_command(
                 label=label,

@@ -34,6 +34,7 @@
 - **报告导出**：生成实体风险报告
 - **多数据库支持**：可开启多个风险数据库并自由切换，始终只有一个处于活动状态
 - **全局账户系统**：账号与风险数据库解耦，登录后切换任意数据库无需重新登录
+- **外观主题**：支持「跟随系统 / 浅色 / 深色」三种配色，选择立即生效；跟随系统模式下自动监听 Windows 明暗模式切换
 - **单实例运行**：程序只允许单开（Windows 命名互斥体），重复启动会提示并退出，避免多开并发修改同一数据库导致数据错乱
 
 ### `individual` 个人版特有
@@ -70,12 +71,13 @@
 ```
 Risk_Alert_IMS/
 ├── config/              # 配置文件
-│   ├── settings.py      # 系统配置（含 PRODUCT_NAME 产品标识、数据库路径、多库/账户库配置）
+│   ├── settings.py      # 系统配置（含 PRODUCT_NAME 产品标识、数据库路径、多库/账户库/主题配置）
 │   └── active_db.py     # 当前活动数据库状态（由 DatabaseManager 维护，Repository 读取）
 ├── data/                # 数据库文件（按产品名隔离，见"数据库隔离"）
 │   ├── individual_*.db            # individual 方向的风险数据库（可多库并存）
 │   ├── accounts.db      # 全局账户库（与风险数据库解耦）
 │   ├── database_config.json # 记录上次使用的数据库
+│   ├── theme_config.json     # 外观主题偏好（跟随系统/浅色/深色）
 │   └── recycle_bin/     # 删除数据库时的程序内回收站
 ├── models/              # 数据模型
 │   ├── entity.py        # 实体模型
@@ -104,7 +106,9 @@ Risk_Alert_IMS/
 │   └── review_service.py  # 评审服务（仅 collective 分支存在）
 ├── ui/                  # 用户界面
 │   ├── auth_window.py   # 登录/注册窗口
-│   └── main_window.py   # 主窗口（含 ScoreSlider Canvas 自绘滑块组件、数据库管理菜单）
+│   ├── main_window.py   # 主窗口（含 ScoreSlider Canvas 自绘滑块组件、数据库管理菜单）
+│   ├── settings_window.py # 外观设置窗口（跟随系统/浅色/深色）
+│   └── theme.py         # 外观主题管理（配色应用、系统明暗监听、偏好持久化）
 ├── utils/               # 工具函数
 │   └── industry_utils.py # 行业分类工具
 ├── storage/             # 证据文件存储（每库独立目录 evidence_<库名>/）
@@ -163,6 +167,15 @@ python main.py
 
 每个数据库对应**独立的证据目录** `storage/evidence_<库名>/`，避免不同库中实体 ID 相同导致证据文件串库。
 
+### 外观主题
+
+程序默认**跟随系统**明暗模式，也可手动固定为浅色或深色：
+
+- 入口：菜单「设置 → 外观设置…」，选择后**立即生效**，无需重启
+- 三种模式：**跟随系统**（自动检测并监听 Windows 明暗模式切换）、**浅色**、**深色**
+- 偏好保存于 `data/theme_config.json`，下次启动自动恢复；浅色模式保持 Windows 原生观感，深色模式使用定制深色调色板
+- 界面中展示的数据库名均为纯名称（不含 `.db` 后缀），实际文件仍为 `individual_<名>.db`
+
 ### 全局账户系统
 
 账号与风险数据库完全解耦，统一存储在系统级账户库 `data/accounts.db`（不属于任何风险数据库）：
@@ -182,7 +195,7 @@ RiskAlertIMS/
 │   ├── RiskAlertIMS.exe
 │   └── _internal/
 └── Internal/                      # 数据目录：升级永不触碰
-    ├── data/                      # 风险数据库、账户库、回收站、上次使用配置
+    ├── data/                      # 风险数据库、账户库、回收站、上次使用/主题偏好配置
     └── storage/                   # 证据文件（evidence_<库名>/）
 ```
 
@@ -210,6 +223,10 @@ python -m PyInstaller --noconfirm --clean --windowed --name RiskAlertIMS \
 打包后整理目录：将 `dist\RiskAlertIMS\Main\RiskAlertIMS\` 下的 `RiskAlertIMS.exe` 与 `_internal` 上移一层，得到标准 `Main` 结构。
 
 打包后冒烟验证：启动 `Main\RiskAlertIMS.exe`，确认窗口正常打开、`Internal\data` 数据完整落位且未生成旧前缀库文件，再关闭程序。
+
+> 说明：Python 3.14 + conda Tcl 8.6.15 组合下，PyInstaller 运行钩子注入的 `TCL_LIBRARY`/`TK_LIBRARY`
+> 会导致 exe 启动报「Can't find a usable init.tcl」。`main.py` 已内置兼容处理（导入 tkinter 前
+> 清除这两个环境变量，导入后再重新注入到 `_internal` 下的数据目录），打包产物无需额外配置。
 
 ### 首次发布数据准备
 

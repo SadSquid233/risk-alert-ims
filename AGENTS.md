@@ -23,4 +23,5 @@
 - 路径锚点：`config/settings.py` 的 `DATA_ROOT`——源码运行指向项目根目录，exe 运行指向 Main 同级 `Internal/`。
 - 全局账户库：`data/accounts.db`（默认种子管理员 `admin` / `123456`，与风险数据库解耦）。
 - 多数据库：`data/individual_*.db`，当前活动库由 `services/database_manager.py` 管理，各 Repository 默认绑定活动库。
+- 外观主题：`ui/theme.py` 管理「跟随系统/浅色/深色」配色，偏好存于 `data/theme_config.json`；设置入口为菜单「设置 → 外观设置…」。
 - 风险评级：综合评分 = (法律评分 + 道德评分) / 2 × 严重程度权重，实体评级取最高证据保底，仅 approved 证据参与。

@@ -37,7 +37,9 @@ class DatabaseService:
         os.makedirs(self.temp_base_dir, exist_ok=True)
 
     def get_database_name(self):
-        return os.path.basename(self.db_path)
+        """当前活动数据库的用户可见名称（不含 .db 后缀）"""
+        name = os.path.basename(self.db_path)
+        return name[:-3] if name.lower().endswith('.db') else name
 
     def export_database(self, export_path, custom_name=None):
         if custom_name:

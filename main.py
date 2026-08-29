@@ -3,12 +3,26 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+if getattr(sys, 'frozen', False):
+    # 兼容性处理：PyInstaller 运行钩子会在导入 tkinter 前注入 TCL_LIBRARY / TK_LIBRARY，
+    # 在当前 Python 3.14 + conda Tcl 8.6.15 组合下，这会导致 Tcl 初始化时报
+    # “Can't find a usable init.tcl”。因此先清除这两个变量，待 tkinter 导入后再重新注入。
+    os.environ.pop('TCL_LIBRARY', None)
+    os.environ.pop('TK_LIBRARY', None)
+
 import ctypes
 import tkinter as tk
 from tkinter import ttk
+
+if getattr(sys, 'frozen', False):
+    meipass = getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.abspath(sys.executable))
+    os.environ['TCL_LIBRARY'] = os.path.join(meipass, '_tcl_data')
+    os.environ['TK_LIBRARY'] = os.path.join(meipass, '_tk_data')
+
 from services.database_manager import database_manager
 from ui.auth_window import AuthWindow
 from ui.main_window import MainWindow
+from ui.theme import theme_manager
 
 # 单实例互斥体句柄：保持全局引用，防止被 GC 回收导致互斥体失效
 _SINGLE_INSTANCE_MUTEX = None
@@ -47,6 +61,10 @@ class App:
         database_manager.restore_last_used()
 
         self.root = tk.Tk()
+        # 启动即应用外观主题（跟随系统/浅色/深色），并监听系统明暗切换
+        theme_manager.apply_theme(self.root)
+        theme_manager.start_watch()
+
         self.current_user = None
         self.main_window = None
         

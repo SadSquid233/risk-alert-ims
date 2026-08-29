@@ -32,6 +32,9 @@ ACCOUNTS_DB_PATH = os.path.join(DATA_DIR, 'accounts.db')
 # 多数据库配置持久化（记录上次使用的库）
 DATABASE_CONFIG_PATH = os.path.join(DATA_DIR, 'database_config.json')
 
+# 外观主题偏好持久化（跟随系统 / 浅色 / 深色）
+THEME_CONFIG_PATH = os.path.join(DATA_DIR, 'theme_config.json')
+
 # 删除数据库时的程序内回收站
 RECYCLE_BIN_DIR = os.path.join(DATA_DIR, 'recycle_bin')
 
