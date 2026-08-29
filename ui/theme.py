@@ -249,11 +249,16 @@ class ThemeManager:
                   foreground=[('readonly', p['fg']), ('disabled', p['disabled_fg'])])
 
         style.configure('TNotebook', background=p['bg'], bordercolor=p['border'])
+        # 页签大小按选中态区分：选中页签更大（更突出），未选中页签更小；
+        # clam 主题默认会给选中态覆盖较小 padding，这里显式映射覆盖
+        tab_padding = [10, 4]
+        tab_padding_selected = [16, 8]
         style.configure('TNotebook.Tab', background=p['tab_bg'], foreground=p['fg'],
-                        padding=[12, 5])
+                        padding=tab_padding)
         style.map('TNotebook.Tab',
                   background=[('selected', p['tab_selected']), ('active', p['tab_bg'])],
-                  foreground=[('selected', p['fg'])])
+                  foreground=[('selected', p['fg'])],
+                  padding=[('selected', tab_padding_selected)])
 
         style.configure('Treeview', background=p['widget_bg'],
                         fieldbackground=p['widget_bg'], foreground=p['fg'],
