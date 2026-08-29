@@ -434,11 +434,9 @@ class MainWindow:
         db_menu.add_command(label='重命名当前数据库…', command=self._rename_database)
         db_menu.add_command(label='删除数据库…', command=self._delete_database)
         db_menu.add_separator()
-        # 导入/导出 独立为同级子菜单，位于删除之后、切换数据库之前
-        import_export_menu = tk.Menu(db_menu, tearoff=0)
-        import_export_menu.add_command(label='导入数据库…', command=self._import_database)
-        import_export_menu.add_command(label='导出当前数据库…', command=self._export_database)
-        db_menu.add_cascade(label='导入/导出', menu=import_export_menu)
+        # 导入/导出 直接平级放置，位于删除之后、切换数据库之前
+        db_menu.add_command(label='导入数据库…', command=self._import_database)
+        db_menu.add_command(label='导出当前数据库…', command=self._export_database)
         db_menu.add_separator()
         self.switch_menu = tk.Menu(db_menu, tearoff=0)
         db_menu.add_cascade(label='切换数据库', menu=self.switch_menu)
@@ -450,7 +448,7 @@ class MainWindow:
         menubar.add_cascade(label='设置', menu=settings_menu)
 
         # 登记菜单，随主题切换同步刷新配色
-        for menu in (menubar, manage_menu, db_menu, import_export_menu, self.switch_menu, settings_menu):
+        for menu in (menubar, manage_menu, db_menu, self.switch_menu, settings_menu):
             theme_manager.register_menu(menu)
         self._refresh_db_menu()
 
