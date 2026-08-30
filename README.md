@@ -83,6 +83,7 @@ Risk_Alert_IMS/
 │   ├── accounts.db      # 全局账户库（与风险数据库解耦）
 │   ├── database_config.json # 记录上次使用的数据库
 │   ├── theme_config.json     # 外观主题偏好（跟随系统/浅色/深色）
+│   ├── app.log               # 运行日志（按 5MB 轮转保留 3 份，便于排查错误）
 │   └── recycle_bin/     # 删除数据库时的程序内回收站
 ├── models/              # 数据模型
 │   ├── entity.py        # 实体模型

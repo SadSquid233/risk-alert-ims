@@ -42,7 +42,7 @@ FILE_STORAGE_PATH = os.path.join(STORAGE_DIR, 'evidence')
 
 LOG_LEVEL = 'INFO'
 
-MAX_FILE_SIZE = 10 * 1024 * 1024
+MAX_FILE_SIZE = 1024 * 1024 * 1024
 
 SUPPORTED_FILE_TYPES = [
     'image/jpeg', 'image/png', 'image/gif', 'image/bmp',

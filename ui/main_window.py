@@ -9,6 +9,7 @@ from services.auth_service import AuthService
 from services.database_service import DatabaseService
 from services.database_manager import database_manager
 from services.risk_calculator import infer_severity
+from utils.logger import get_logger
 from utils.industry_utils import get_industry_name, truncate_text
 from ui.settings_window import AppearanceSettingsDialog
 from ui.theme import theme_manager, center_window
@@ -17,6 +18,8 @@ from config.settings import (
     ENTITY_TYPES, ENTITY_TYPE_HELP,
     EVIDENCE_STATUS, INDUSTRIES, USER_ROLES, DATABASE_PATH
 )
+
+logger = get_logger()
 
 
 def display_db_name(db_path):
@@ -2092,6 +2095,8 @@ class EvidenceDialog:
                 self.evidence_service.update_evidence(evidence_id=self.evidence_id, **update_data)
         except Exception as e:
             # 保存失败（如文件被占用/超限等）：给出明确提示并保持窗口打开，避免界面看似无响应
+            import traceback as _tb
+            logger.error('保存证据失败：%s\n%s', e, _tb.format_exc())
             messagebox.showerror('保存失败', f'保存时出错：\n{str(e)}')
             return
 

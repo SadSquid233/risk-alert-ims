@@ -33,7 +33,12 @@ class FileStorageRepository:
 
         file_size = os.path.getsize(file_path)
         if file_size > MAX_FILE_SIZE:
-            raise ValueError(f'File size exceeds maximum allowed size of {MAX_FILE_SIZE / 1024 / 1024} MB')
+            limit_mb = MAX_FILE_SIZE / 1024 / 1024
+            if limit_mb >= 1024:
+                limit_text = f'{limit_mb / 1024:.0f} GB'
+            else:
+                limit_text = f'{limit_mb:.0f} MB'
+            raise ValueError(f'文件大小超过允许的最大值 {limit_text}')
 
         file_hash = self._generate_file_hash(file_path)
         _, ext = os.path.splitext(original_filename)

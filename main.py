@@ -23,6 +23,7 @@ from services.database_manager import database_manager
 from ui.auth_window import AuthWindow
 from ui.main_window import MainWindow
 from ui.theme import theme_manager
+from config.settings import DATA_DIR
 
 # 单实例互斥体句柄：保持全局引用，防止被 GC 回收导致互斥体失效
 _SINGLE_INSTANCE_MUTEX = None
@@ -110,17 +111,26 @@ class App:
 
 
 if __name__ == '__main__':
+    # 先初始化运行日志（写入 data/app.log），后续错误与关键事件统一记录
+    from utils.logger import get_logger
+    log = get_logger()
+
     # 单实例保护：已有实例在运行则提示并退出，避免多开并发修改同一数据库
     if sys.platform == 'win32' and not acquire_single_instance():
         show_already_running()
         sys.exit(0)
     try:
+        log.info('程序启动（frozen=%s）', getattr(sys, 'frozen', False))
         app = App()
         app.run()
     except Exception as e:
         import traceback
         error_msg = f"Error: {str(e)}\n\n{traceback.format_exc()}"
         print(error_msg)
-        with open('error.log', 'w', encoding='utf-8') as f:
-            f.write(error_msg)
+        log.error('程序异常退出：%s', error_msg)
+        try:
+            with open(os.path.join(DATA_DIR, 'error.log'), 'w', encoding='utf-8') as f:
+                f.write(error_msg)
+        except OSError:
+            pass
         input("Press Enter to exit...")
