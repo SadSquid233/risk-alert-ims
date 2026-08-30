@@ -74,7 +74,10 @@ class App:
         # 退出登录或首次启动时调用：清理主窗口，显示登录窗口
         if self.main_window:
             self.main_window = None
-        
+
+        # 先隐藏窗口，待新窗口布局+居中完成后统一显示，避免切换时画面闪动
+        self.root.withdraw()
+
         # 清理root上的所有控件
         for widget in self.root.winfo_children():
             widget.destroy()
@@ -86,6 +89,9 @@ class App:
     
     def _on_login_success(self, user):
         self.current_user = user
+
+        # 先隐藏窗口，待主窗口布局+居中完成后统一显示，避免切换时画面闪动
+        self.root.withdraw()
         
         # 清理登录窗口控件
         for widget in self.root.winfo_children():

@@ -466,10 +466,16 @@ class MainWindow:
         self._create_widgets()
         self._load_entities()
 
-        # 布局完成后延迟居中：主窗口可能由登录窗口切换而来（root 已显示），
-        # 需等 _create_widgets 内 root.update() 完成布局后再定位，否则会被重排后覆盖
+        # 布局完成后延迟居中并显示：主窗口可能由登录窗口切换而来（root 已显示），
+        # 需等 _create_widgets 内 root.update() 完成布局后再定位，否则会被重排后覆盖。
+        # 居中完成后恢复显示，使窗口直接以居中位置出现，避免切换时画面闪动。
         self.root.update_idletasks()
-        self.root.after(0, lambda: center_window(self.root, 1200, 800))
+        self.root.after(0, lambda: self._center_and_show_main())
+
+    def _center_and_show_main(self):
+        center_window(self.root, 1200, 800)
+        self.root.deiconify()
+        self.root.lift()
 
     def _create_widgets(self):
         menubar = tk.Menu(self.root)
