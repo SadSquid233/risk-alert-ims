@@ -476,6 +476,11 @@ class MainWindow:
         center_window(self.root, 1200, 800)
         self.root.deiconify()
         self.root.lift()
+        # 窗口显示后完成真实布局，此时再测量并锁定左栏宽度（隐藏时 winfo_width 会误报为 1）
+        self.root.update_idletasks()
+        self.root.update()
+        self._locked_left_width = self._left_frame.winfo_width()
+        self._lock_left_width(None)
 
     def _create_widgets(self):
         menubar = tk.Menu(self.root)
@@ -548,10 +553,10 @@ class MainWindow:
 
         self._create_entity_list(left_frame)
         self._create_detail_panel(right_frame)
-        # 锁定左栏宽度：先按原权重完成初始布局（得到默认宽度），记录后禁止拖动分隔条，
-        # 并在窗口缩放时强制保持该宽度，剩余空间全部由右栏吸收
-        self.root.update()
-        self._locked_left_width = left_frame.winfo_width()
+        # 锁定左栏宽度：窗口可能处于隐藏（withdraw）状态，需等 deiconify 后完成真实布局再测量，
+        # 否则 winfo_width 返回 1（未映射）导致左栏被压没。测量与锁定延后到 _center_and_show_main。
+        self._left_frame = left_frame
+        self._locked_left_width = None
         main_content.bind('<Button-1>', self._block_left_sash_drag)
         main_content.bind('<Motion>', self._block_left_sash_drag)
         main_content.bind('<Configure>', self._lock_left_width)
@@ -568,6 +573,8 @@ class MainWindow:
 
     def _lock_left_width(self, event):
         """窗口缩放时保持左栏默认宽度不变，剩余空间由右栏吸收"""
+        if self._locked_left_width is None:
+            return
         try:
             self.main_content.sashpos(0, self._locked_left_width)
         except tk.TclError:
