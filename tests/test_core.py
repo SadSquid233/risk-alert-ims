@@ -14,7 +14,7 @@ from services.auth_service import AuthService
 from services.entity_service import EntityService
 from services.evidence_service import EvidenceService
 from services.report_service import ReportService
-from services.risk_calculator import RiskCalculator
+from services.risk_calculator import RiskCalculator, infer_severity
 from config.settings import THREAT_LEVELS
 
 
@@ -267,7 +267,29 @@ class TestCore:
             self.log_result('风险计算测试', False, str(e))
         except Exception as e:
             self.log_result('风险计算测试', False, f'异常: {str(e)}')
-    
+
+    def test_auto_severity(self):
+        try:
+            # 区间：均分 < 3 轻微；3~6 中等；6~8 严重；>= 8 极严重；无评分按 0（轻微）
+            assert infer_severity(None, None) == 'minor', '无评分应推断为轻微'
+            assert infer_severity(0, 0) == 'minor', '均分0推断错误'
+            assert infer_severity(2, 2) == 'minor', '均分2推断错误'
+            assert infer_severity(4, 4) == 'moderate', '均分4推断错误'
+            assert infer_severity(5, 5) == 'moderate', '均分5推断错误'
+            assert infer_severity(6, 6) == 'severe', '均分6推断错误'
+            assert infer_severity(7, 7) == 'severe', '均分7推断错误'
+            assert infer_severity(8, 8) == 'critical', '均分8推断错误'
+            assert infer_severity(10, 10) == 'critical', '均分10推断错误'
+            # 单边评分用有值的一侧
+            assert infer_severity(3, None) == 'moderate', '仅法律评分3推断错误'
+            assert infer_severity(None, 9) == 'critical', '仅道德评分9推断错误'
+            self.log_result('自动推断严重程度测试', True,
+                            '均分<3轻微/3~6中等/6~8严重/>=8极严重，无评分按0→轻微')
+        except AssertionError as e:
+            self.log_result('自动推断严重程度测试', False, str(e))
+        except Exception as e:
+            self.log_result('自动推断严重程度测试', False, f'异常: {str(e)}')
+
     def test_report_generation(self):
         try:
             entity = self.entity_service.create_entity(
@@ -359,6 +381,7 @@ class TestCore:
         self.test_evidence_management()
         self.test_rename_database()
         self.test_risk_calculation()
+        self.test_auto_severity()
         self.test_report_generation()
         
         print('\n' + '=' * 60)

@@ -8,11 +8,13 @@ from services.report_service import ReportService
 from services.auth_service import AuthService
 from services.database_service import DatabaseService
 from services.database_manager import database_manager
+from services.risk_calculator import infer_severity
 from utils.industry_utils import get_industry_name, truncate_text
 from ui.settings_window import AppearanceSettingsDialog
 from ui.theme import theme_manager
 from config.settings import (
-    THREAT_LEVELS, SEVERITY_LEVELS, ENTITY_TYPES, ENTITY_TYPE_HELP,
+    THREAT_LEVELS, SEVERITY_LEVELS, SEVERITY_AUTO, SEVERITY_AUTO_LABEL,
+    ENTITY_TYPES, ENTITY_TYPE_HELP,
     EVIDENCE_STATUS, INDUSTRIES, USER_ROLES, DATABASE_PATH
 )
 
@@ -1713,7 +1715,7 @@ class ScoreSlider(tk.Canvas):
 
 
 class CopyCutSwitch(tk.Canvas):
-    """复制/剪切开关：左移＝复制文件，右移＝剪切文件（移动原文件）"""
+    """复制/剪切开关：始终只显示一段文字，拖动滑块到最左＝复制文件，最右＝剪切文件"""
 
     WIDTH = 300
     HEIGHT = 36
@@ -1738,6 +1740,7 @@ class CopyCutSwitch(tk.Canvas):
                          highlightthickness=0, background=bg)
         self._command = command
         self._copy = True
+        self._dragging = False
         self._draw()
 
         self.bind('<Button-1>', self._on_click)
@@ -1755,6 +1758,7 @@ class CopyCutSwitch(tk.Canvas):
         self.TRACK_RIGHT = w - 15
         self.TRACK_Y = h // 2
         track_width = self.TRACK_RIGHT - self.TRACK_LEFT
+        half = self.THUMB_WIDTH // 2
 
         # 轨道背景（整条）
         self.create_rectangle(
@@ -1773,44 +1777,40 @@ class CopyCutSwitch(tk.Canvas):
             fill='#4A90D9', outline='#4A90D9'
         )
 
-        # 左侧文案：复制文件
-        self.create_text(self.TRACK_LEFT + track_width // 4, self.TRACK_Y,
-                         text='复制文件', fill='#333333',
-                         font=('Microsoft YaHei', 9))
-        # 右侧文案：剪切文件
-        self.create_text(self.TRACK_LEFT + track_width * 3 // 4, self.TRACK_Y,
-                         text='剪切文件', fill='#333333',
-                         font=('Microsoft YaHei', 9))
-
-        # 滑块手柄（位于选中半区的中间）
-        if self._copy:
-            thumb_x = self.TRACK_LEFT + track_width // 4
-        else:
-            thumb_x = self.TRACK_LEFT + track_width * 3 // 4
-        half = self.THUMB_WIDTH // 2
+        # 滑块手柄（拖到左半＝复制，右半＝剪切）
+        thumb_x = self.TRACK_LEFT + (track_width // 4 if self._copy else track_width * 3 // 4)
         self.create_rectangle(
             thumb_x - half, self.TRACK_Y - self.THUMB_WIDTH,
             thumb_x + half, self.TRACK_Y + self.THUMB_WIDTH,
             fill='#2C6CB5', outline='#1F4E8C', tags='thumb'
         )
 
-    def _on_click(self, event):
-        half = (self.TRACK_RIGHT - self.TRACK_LEFT) // 2
-        self._copy = event.x < self.TRACK_LEFT + half
+        # 始终只显示一段文字：随滑块位置变化
+        self.create_text(
+            self.TRACK_LEFT + track_width // 2, self.TRACK_Y,
+            text='复制文件' if self._copy else '剪切文件',
+            fill='#111111', font=('Microsoft YaHei', 10)
+        )
+
+    def _update_from_x(self, x):
+        track_width = self.TRACK_RIGHT - self.TRACK_LEFT
+        self._copy = x < self.TRACK_LEFT + track_width // 2
         self._draw()
         if self._command:
             self._command(self._copy)
+
+    def _on_click(self, event):
+        self._dragging = True
+        self._update_from_x(event.x)
 
     def _on_drag(self, event):
-        half = (self.TRACK_RIGHT - self.TRACK_LEFT) // 2
-        self._copy = event.x < self.TRACK_LEFT + half
-        self._draw()
-        if self._command:
-            self._command(self._copy)
+        if not self._dragging:
+            return
+        self._update_from_x(event.x)
 
     def _on_release(self, event):
-        if self._command:
-            self._command(self._copy)
+        self._dragging = False
+        self._update_from_x(event.x)
 
     def set_copy(self, copy):
         """外部设置：copy=True 表示复制，False 表示剪切"""
@@ -1847,9 +1847,10 @@ class EvidenceDialog:
         form_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
 
         tk.Label(form_frame, text='严重程度：', width=15, anchor='w').grid(row=0, column=0, sticky='w', pady=5)
-        self.severity_var = tk.StringVar(value='中等')
+        self.severity_var = tk.StringVar(value=SEVERITY_AUTO_LABEL)
         self.severity_combobox = ttk.Combobox(form_frame, textvariable=self.severity_var,
-                                               values=list(SEVERITY_LEVELS.values()), width=25, state='readonly')
+                                               values=[SEVERITY_AUTO_LABEL] + list(SEVERITY_LEVELS.values()),
+                                               width=25, state='readonly')
         self.severity_combobox.grid(row=0, column=1, sticky='w', pady=5)
 
         # 法律评分：Canvas 自绘滑块（点击轨道/数字/拖动，0.1步进）
@@ -1885,7 +1886,7 @@ class EvidenceDialog:
         self.description_text = tk.Text(form_frame, width=30, height=6)
         self.description_text.grid(row=8, column=1, sticky='w', pady=5)
 
-        # 文件上传区域
+        # 文件上传区域：证据文件 + 选择文件按钮同一行，文件处理开关另起一行
         tk.Label(form_frame, text='证据文件：', width=15, anchor='w').grid(row=9, column=0, sticky='w', pady=5)
         file_frame = ttk.Frame(form_frame)
         file_frame.grid(row=9, column=1, pady=5, sticky='w')
@@ -1900,15 +1901,15 @@ class EvidenceDialog:
         ttk.Button(pick_row, text='选择文件', command=self._select_file).pack(side=tk.LEFT, padx=5)
 
         # 复制/剪切开关：保存证据文件时对原文件是复制还是剪切（移动）
-        switch_row = ttk.Frame(file_frame)
-        switch_row.pack(anchor='w', pady=(6, 0))
-        ttk.Label(switch_row, text='文件处理：').pack(side=tk.LEFT)
+        tk.Label(form_frame, text='文件处理：', width=15, anchor='w').grid(row=11, column=0, sticky='w', pady=5)
+        switch_row = ttk.Frame(form_frame)
+        switch_row.grid(row=11, column=1, pady=5, sticky='w')
         self.copy_cut_switch = CopyCutSwitch(switch_row)
         self.copy_cut_switch.pack(side=tk.LEFT)
 
         # 编辑模式下显示已有文件信息
         self.existing_file_frame = ttk.Frame(form_frame)
-        self.existing_file_frame.grid(row=10, column=1, pady=2, sticky='w')
+        self.existing_file_frame.grid(row=12, column=1, pady=2, sticky='w')
         self.existing_file_label = ttk.Label(self.existing_file_frame, text='')
         self.existing_file_label.pack(side=tk.LEFT)
         ttk.Button(self.existing_file_frame, text='查看文件', command=self._view_file).pack(side=tk.LEFT, padx=5)
@@ -2003,8 +2004,6 @@ class EvidenceDialog:
             messagebox.showwarning('提示', '请选择严重程度')
             return
 
-        severity = next(k for k, v in SEVERITY_LEVELS.items() if v == severity_display)
-
         # 管理员直接评分：法律/道德评分作为最终评分（无需评审意见）
         legal_score = None
         moral_score = None
@@ -2015,6 +2014,12 @@ class EvidenceDialog:
 
             moral_val = round(self.moral_score_var.get(), 1)
             moral_score = None if moral_val <= 0 else moral_val
+
+        # 严重程度：选择「自动」则按法律/道德评分均分推断；否则信任用户选择
+        if severity_display == SEVERITY_AUTO_LABEL:
+            severity = infer_severity(legal_score, moral_score)
+        else:
+            severity = next(k for k, v in SEVERITY_LEVELS.items() if v == severity_display)
 
         if self.mode == 'create':
             self.evidence_service.create_evidence(

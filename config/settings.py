@@ -75,6 +75,10 @@ SEVERITY_LEVELS = {
     'critical': '极严重'
 }
 
+# 严重程度「自动」选项：用户未选择时，按法律/道德评分均分自动推断
+SEVERITY_AUTO = 'auto'
+SEVERITY_AUTO_LABEL = '自动'
+
 # 严重程度权重：单条证据综合评分 = (法律+道德)/2 × 对应权重
 # 与威胁等级阈值匹配：一条极严重满分证据 → 30 分（极高风险）
 SEVERITY_WEIGHTS = {

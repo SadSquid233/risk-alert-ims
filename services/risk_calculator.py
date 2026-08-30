@@ -1,6 +1,28 @@
 from config.settings import THREAT_LEVELS
 
 
+def infer_severity(legal_score, moral_score):
+    """根据法律/道德评分均分自动推断严重程度。
+
+    均分 = (法律评分 + 道德评分) / 2；无评分时按 None 处理（均分 0 → 轻微）。
+    区间：均分 < 3 轻微；3~6 中等；6~8 严重；>= 8 极严重。
+    返回 severity key（minor/moderate/severe/critical）。
+    """
+    scores = [s for s in (legal_score, moral_score) if s is not None]
+    if not scores:
+        avg = 0.0
+    else:
+        avg = sum(scores) / len(scores)
+
+    if avg < 3.0:
+        return 'minor'
+    if avg < 6.0:
+        return 'moderate'
+    if avg < 8.0:
+        return 'severe'
+    return 'critical'
+
+
 class RiskCalculator:
     def __init__(self):
         self.thresholds = {
