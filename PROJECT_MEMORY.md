@@ -4,7 +4,7 @@
 
 - 定位：风险警示信息管理系统，Git 双分支双产品——`individual`（个人版，当前主力开发方向）与 `collective`（集体版，非主力，仅做方向性讲解）。
 - 技术栈：Python 3.10+ / Tkinter / SQLite / 本地文件存储；分层 models → repositories → services → ui，入口 `main.py`。
-- 已完成能力（individual）：多数据库管理（新建/打开/切换/导入/导出/删除/重命名当前库）、全局账户库（与风险库解耦，首次自动种子默认管理员 `admin` / `123456`）、单实例互斥运行、风险评级与文本报告导出、Main/Internal 打包发布结构。
+- 已完成能力（individual）：多数据库管理（新建/打开/切换/导入/导出/删除/重命名当前库）、全局账户库（与风险库解耦，首次自动种子默认管理员 `admin` / `123456`）、单实例互斥运行、风险评级与文本报告导出、外观主题（跟随系统/浅色/深色）、Main/Internal 打包发布结构。
 - 命名规则：数据库文件与用户可见命名不使用 `risk_alert` 前缀；individual 库 `individual_<名>.db`（默认 `individual_default.db`），collective 库 `collective_<名>.db`（默认 `collective_default.db`）；每个库对应独立证据目录 `storage/evidence_<库名>/`，库与证据目录必须同名同步。
 - 实体类型：`个人 / 公司 / 组织 / 团体 / 地域 / 事物 / 其他`，按**登记形式**判定（公司=企业法人，组织=非企业登记单位，团体=无登记的人群集合）；释义见 README「实体字段」，录入界面「类型」右侧 `?` 按钮可查看。
 - 打包发布：PyInstaller onedir，产物 `dist/RiskAlertIMS/Main/`（程序，升级整体替换），同级 `Internal/`（数据，升级永不触碰）；当前发布数据为 26710 库（14 实体 / 14 证据），`Internal/data/database_config.json` 预置指向该库。
@@ -26,6 +26,25 @@
 
 - 事件（2026-08-30）：用户指示把实体类型释义帮助按钮放在「涉及范围」字段旁，但释义内容针对的是「类型」字段；实现时已察觉矛盾却按字面照做，导致返工一次。
 - 教训：指示与内容矛盾时必须先指出并确认再执行；按字面执行不能凌驾于合理质疑之上。
+
+### PyInstaller 打包与 Tcl/Tk 初始化
+
+- 事件（2026-08-30）：exe 启动报「Can't find a usable init.tcl」；根因是 PyInstaller 运行钩子会在 `import tkinter` **之前**注入 `TCL_LIBRARY`/`TK_LIBRARY`，在 Python 3.14 + conda Tcl 8.6.15 组合下会导致 Tcl 初始化失败；`import tkinter` 之后再注入则正常（顺序敏感，重新赋相同值无效）。
+- 教训：`main.py` 已内置兼容处理——导入 tkinter 前先清除这两个环境变量，导入后再按 `sys._MEIPASS` 重新注入；后续升级 Python/Tk 版本时如再次出现 init.tcl 报错，先检查此逻辑。
+
+### ttk.Entry 是 tk.Entry 的子类
+
+- 事件（2026-08-30）：深色主题下切换配色时遍历重绘控件，遇到搜索框（`ttk.Entry`）抛 `unknown option "-bg"` 中断，导致后续控件（分析报告等）未重绘。
+- 教训：`ttk.Entry` 继承自 `tk.Entry`，主题遍历必须先用 `isinstance(child, ttk.Widget)` 排除全部 ttk 控件（其配色由 ttk 样式系统管理），再处理 tk 控件；只判断 `tk.Entry` 会误伤。
+
+### Tk 类绑定拦截（禁止拖动类交互）
+
+- 经验：ttk 组件的拖拽/调整由 Tk 类绑定处理（如 PanedWindow 分隔条、Treeview 列分隔线），可在**控件级** `bind` 相同事件并返回 `'break'` 阻止类绑定执行。
+- Treeview 列宽还需拦截 `Double-Button-1`，否则双击分隔线仍会自动调宽；新增此类交互一律使用 `lock_treeview_columns()`。
+
+### PanedWindow 初始宽度特性
+
+- 经验（2026-08-30）：左栏锁定宽度时不能按内容自然宽度（约 398px）硬编码，原 PanedWindow 布局按请求尺寸分配的实际默认宽度约 536px；正确做法是先按原布局权重完成一次真实布局，再记录实际宽度并强制保持（`_locked_left_width` + `<Configure>` 里 `sashpos` 复位）。
 
 ## 测试约定
 
