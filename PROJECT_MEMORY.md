@@ -32,6 +32,12 @@
 - 事件（2026-08-30）：exe 启动报「Can't find a usable init.tcl」；根因是 PyInstaller 运行钩子会在 `import tkinter` **之前**注入 `TCL_LIBRARY`/`TK_LIBRARY`，在 Python 3.14 + conda Tcl 8.6.15 组合下会导致 Tcl 初始化失败；`import tkinter` 之后再注入则正常（顺序敏感，重新赋相同值无效）。
 - 教训：`main.py` 已内置兼容处理——导入 tkinter 前先清除这两个环境变量，导入后再按 `sys._MEIPASS` 重新注入；后续升级 Python/Tk 版本时如再次出现 init.tcl 报错，先检查此逻辑。
 
+### 打包产物“Failed to import encodings”：整理目录必须整体移动
+
+- 事件（2026-08-30）：exe 启动报「Failed to import encodings module」，`_internal` 里只剩几个 DLL，`base_library.zip`/`encodings` 等标准库全不见。排查发现 build/work 里的 `base_library.zip` 完整存在，是**打包后手动整理目录时用错方式**——逐文件 move `_internal` 内部内容而非移动整个目录，导致大量标准库丢失（残留仅 DLL 与 .pyd）。
+- 教训：PyInstaller onedir 产物在 `dist\RiskAlertIMS\Main\RiskAlertIMS\`，上移得到标准 `Main` 时必须**整体 move** `_internal` 目录与 `exe`（`Move-Item "$src\_internal" -Destination "..."`），**严禁**对 `_internal` 内部逐文件移动；移动目标若已存在先删干净再移。冒烟验证不应只看进程存活（报错弹窗时进程仍活着会误判成功），应同时检查 `Internal\data\app.log` 是否记录「程序启动」。
+
+
 ### ttk.Entry 是 tk.Entry 的子类
 
 - 事件（2026-08-30）：深色主题下切换配色时遍历重绘控件，遇到搜索框（`ttk.Entry`）抛 `unknown option "-bg"` 中断，导致后续控件（分析报告等）未重绘。
