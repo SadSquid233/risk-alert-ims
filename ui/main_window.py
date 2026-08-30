@@ -1880,6 +1880,8 @@ class EvidenceDialog:
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
         self.top.geometry('500x580')
         self.top.resizable(False, False)
+        # 作为主窗口的瞬态子窗口：层级在主界面之上，避免被主窗口盖住
+        self.top.transient(parent)
         center_window(self.top, 500, 580)
 
         self._create_widgets()
@@ -2008,6 +2010,7 @@ class EvidenceDialog:
     def _select_file(self):
         from tkinter import filedialog
         file_path = filedialog.askopenfilename(
+            parent=self.top,
             title='选择证据文件',
             filetypes=[
                 ('所有文件', '*.*'),
@@ -2021,6 +2024,9 @@ class EvidenceDialog:
             self.file_path_var.set(file_path)
             self.existing_file_var.set(truncate_filename(file_path))
             self.view_file_button.pack_forget()  # 新选择文件，尚未保存，无附件可查看
+            # 文件对话框关闭后把焦点/层级还给证据面板，避免落到主界面
+            self.top.focus_force()
+            self.top.lift()
 
     def _view_file(self):
         evidence = getattr(self, '_existing_evidence', None)
