@@ -11,7 +11,7 @@ from services.database_manager import database_manager
 from services.risk_calculator import infer_severity
 from utils.industry_utils import get_industry_name, truncate_text
 from ui.settings_window import AppearanceSettingsDialog
-from ui.theme import theme_manager
+from ui.theme import theme_manager, center_window
 from config.settings import (
     THREAT_LEVELS, SEVERITY_LEVELS, SEVERITY_AUTO, SEVERITY_AUTO_LABEL,
     ENTITY_TYPES, ENTITY_TYPE_HELP,
@@ -89,6 +89,7 @@ class EntityFilterDialog(tk.Toplevel):
         self.title('筛选条件')
         self.geometry('480x400')
         self.resizable(False, False)
+        center_window(self, 480, 400)
         self.transient(parent)
         self.grab_set()
 
@@ -243,6 +244,7 @@ class EntityFilterDialog(tk.Toplevel):
         help_win.title('匹配模式说明')
         help_win.geometry('420x340')
         help_win.resizable(False, False)
+        center_window(help_win, 420, 340)
         help_win.transient(self)
 
         text = tk.Text(help_win, wrap=tk.WORD, padx=12, pady=12, font=('微软雅黑', 9))
@@ -389,6 +391,7 @@ class DatabaseDeleteDialog(tk.Toplevel):
         self.title('删除数据库')
         self.geometry('360x320')
         self.resizable(False, False)
+        center_window(self, 360, 320)
         self.transient(parent)
         self.grab_set()
 
@@ -422,6 +425,7 @@ class ImportChoiceDialog(tk.Toplevel):
         self.title('选择导入方式')
         self.geometry('480x340')
         self.resizable(False, False)
+        center_window(self, 480, 340)
         self.transient(parent)
         self.grab_set()
 
@@ -458,6 +462,7 @@ class MainWindow:
 
         self.root.title(f'风险警示信息管理系统 - {user.username}')
         self.root.geometry('1200x800')
+        center_window(self.root, 1200, 800)
 
         self._create_widgets()
         self._load_entities()
@@ -855,6 +860,7 @@ class MainWindow:
         win = tk.Toplevel(self.root)
         win.title('并入结果')
         win.geometry('500x420')
+        center_window(win, 500, 420)
         win.transient(self.root)
         txt = tk.Text(win, wrap=tk.WORD)
         txt.insert(tk.END, text)
@@ -1235,6 +1241,7 @@ class MainWindow:
         top = tk.Toplevel(self.root)
         top.title('待定区域')
         top.geometry('900x580')
+        center_window(top, 900, 580)
         top.transient(self.root)
         top.grab_set()
 
@@ -1477,6 +1484,7 @@ class EntityDialog:
         self.top.title('新建实体' if mode == 'create' else '编辑实体')
         self.top.geometry('450x400')
         self.top.resizable(False, False)
+        center_window(self.top, 450, 400)
 
         self._create_widgets()
 
@@ -1541,6 +1549,7 @@ class EntityDialog:
         win = tk.Toplevel(self.top)
         win.title('实体类型释义')
         win.geometry('520x340')
+        center_window(win, 520, 340)
         win.transient(self.top)
         txt = tk.Text(win, wrap=tk.WORD, padx=10, pady=10)
         txt.insert(tk.END, '类型判定原则：看登记形式，不看性质。\n\n')
@@ -1851,6 +1860,7 @@ class EvidenceDialog:
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
         self.top.geometry('500x580')
         self.top.resizable(False, False)
+        center_window(self.top, 500, 580)
 
         self._create_widgets()
 
@@ -2078,6 +2088,7 @@ class UserManagementDialog:
         self.top = tk.Toplevel(parent)
         self.top.title('用户管理')
         self.top.geometry('500x400')
+        center_window(self.top, 500, 400)
 
         self._create_widgets()
 

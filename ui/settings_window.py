@@ -9,6 +9,7 @@ from ui.theme import (
     MODE_LABELS,
     get_system_mode,
     theme_manager,
+    center_window,
 )
 
 
@@ -20,6 +21,7 @@ class AppearanceSettingsDialog(tk.Toplevel):
         self.title('外观设置')
         self.geometry('400x260')
         self.resizable(False, False)
+        center_window(self, 400, 260)
         self.transient(parent)
         self.grab_set()
 

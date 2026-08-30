@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import messagebox
 from services.auth_service import AuthService
 from config.settings import USER_ROLES
+from ui.theme import center_window
 
 
 class AuthWindow:
@@ -13,6 +14,7 @@ class AuthWindow:
         self.root.title('风险警示信息管理系统 - 登录')
         self.root.geometry('400x350')
         self.root.resizable(False, False)
+        center_window(self.root, 400, 350)
         
         self._create_widgets()
     

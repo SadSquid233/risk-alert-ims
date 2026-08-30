@@ -323,3 +323,20 @@ class ThemeManager:
 
 # 全局单例：各窗口通过它读取/切换主题
 theme_manager = ThemeManager()
+
+
+def center_window(win, width=None, height=None):
+    """使窗口中心始终位于屏幕正中央。
+
+    可显式传入期望尺寸；未传则取窗口实际尺寸。应在窗口尺寸确定后调用。
+    """
+    if width is None or height is None:
+        win.update_idletasks()
+    width = width if width is not None else win.winfo_width()
+    height = height if height is not None else win.winfo_height()
+    screen_w = win.winfo_screenwidth()
+    screen_h = win.winfo_screenheight()
+    x = max(0, (screen_w - width) // 2)
+    y = max(0, (screen_h - height) // 2)
+    win.geometry(f'+{x}+{y}')
+
