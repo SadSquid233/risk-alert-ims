@@ -462,10 +462,14 @@ class MainWindow:
 
         self.root.title(f'风险警示信息管理系统 - {user.username}')
         self.root.geometry('1200x800')
-        center_window(self.root, 1200, 800)
 
         self._create_widgets()
         self._load_entities()
+
+        # 布局完成后延迟居中：主窗口可能由登录窗口切换而来（root 已显示），
+        # 需等 _create_widgets 内 root.update() 完成布局后再定位，否则会被重排后覆盖
+        self.root.update_idletasks()
+        self.root.after(0, lambda: center_window(self.root, 1200, 800))
 
     def _create_widgets(self):
         menubar = tk.Menu(self.root)

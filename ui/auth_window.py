@@ -14,7 +14,9 @@ class AuthWindow:
         self.root.title('风险警示信息管理系统 - 登录')
         self.root.geometry('400x350')
         self.root.resizable(False, False)
-        center_window(self.root, 400, 350)
+        # 延迟居中：等控件布局完成后再定位（退出登录切回时 root 仍显示）
+        self.root.update_idletasks()
+        self.root.after(0, lambda: center_window(self.root, 400, 350))
         
         self._create_widgets()
     
