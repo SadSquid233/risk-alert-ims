@@ -14,7 +14,7 @@ class EvidenceService:
     def create_evidence(self, entity_id, source, description, severity='moderate',
                         legal_score=None, moral_score=None,
                         tags=None, related_entity_id=None, file_path=None,
-                        status='approved'):
+                        status='approved', cut=False):
         # individual 版无审核环节：上传证据默认直接审核通过（approved）
         evidence = Evidence(
             entity_id=entity_id,
@@ -29,7 +29,7 @@ class EvidenceService:
         )
 
         if file_path:
-            file_metadata = self.file_repo.save_file(entity_id, file_path, os.path.basename(file_path))
+            file_metadata = self.file_repo.save_file(entity_id, file_path, os.path.basename(file_path), cut=cut)
             evidence.file_path = file_metadata['filename']
             evidence.file_metadata = {
                 'original_filename': file_metadata['original_filename'],
@@ -75,8 +75,10 @@ class EvidenceService:
                 # 删除旧文件
                 if evidence.file_path:
                     self.file_repo.delete_file(evidence.entity_id, evidence.file_path)
-                # 保存新文件
-                file_metadata = self.file_repo.save_file(evidence.entity_id, new_file_path, os.path.basename(new_file_path))
+                # 保存新文件（cut 表示剪切：移动源文件）
+                file_metadata = self.file_repo.save_file(
+                    evidence.entity_id, new_file_path, os.path.basename(new_file_path),
+                    cut=kwargs.get('cut', False))
                 evidence.file_path = file_metadata['filename']
                 evidence.file_metadata = {
                     'original_filename': file_metadata['original_filename'],

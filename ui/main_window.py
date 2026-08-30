@@ -661,15 +661,13 @@ class MainWindow:
         if self.permissions['create_evidence']:
             ttk.Button(toolbar, text='添加证据', command=self._show_create_evidence_dialog).pack(side=tk.RIGHT, padx=5)
 
-        self.evidence_tree = ttk.Treeview(self.evidence_list_frame, columns=('severity', 'source', 'status', 'collected'), show='headings')
+        self.evidence_tree = ttk.Treeview(self.evidence_list_frame, columns=('severity', 'source', 'collected'), show='headings')
         self.evidence_tree.heading('severity', text='严重程度')
         self.evidence_tree.heading('source', text='来源')
-        self.evidence_tree.heading('status', text='状态')
         self.evidence_tree.heading('collected', text='收录时间')
 
         self.evidence_tree.column('severity', width=80, anchor=tk.CENTER)
         self.evidence_tree.column('source', width=200, anchor=tk.CENTER)
-        self.evidence_tree.column('status', width=80, anchor=tk.CENTER)
         self.evidence_tree.column('collected', width=120, anchor=tk.CENTER)
 
         self.evidence_tree.pack(fill=tk.BOTH, expand=True, padx=10)
@@ -687,10 +685,10 @@ class MainWindow:
         if self.permissions['delete_evidence']:
             ttk.Button(btn_frame, text='删除证据', command=self._delete_evidence).pack(side=tk.LEFT, padx=5)
 
-        # 管理员可直接在编辑证据弹窗中查看和修改法律/道德评分，评分直接作为最终评分（无需评审意见）
+        # individual 无审核环节：上传证据默认直接审核通过（approved），无「审核通过」按钮；
+        # 「审核驳回」仍保留，用于将证据移入待定区域作为备份（可恢复）。
 
         if self.permissions['approve_evidence']:
-            ttk.Button(btn_frame, text='审核通过', command=self._approve_evidence).pack(side=tk.LEFT, padx=5)
             ttk.Button(btn_frame, text='审核驳回', command=self._reject_evidence).pack(side=tk.LEFT, padx=5)
 
         if self.permissions['export_report']:
@@ -1075,7 +1073,6 @@ class MainWindow:
             self.evidence_tree.insert('', tk.END, iid=evidence.id, values=(
                 SEVERITY_LEVELS.get(evidence.severity, evidence.severity),
                 truncate_text(evidence.source, 30),
-                EVIDENCE_STATUS.get(evidence.status, evidence.status),
                 evidence.collected_at[:19].replace('T', ' ') if evidence.collected_at else ''
             ))
 
@@ -1190,18 +1187,6 @@ class MainWindow:
         if selection:
             dialog = EvidenceDialog(self.root, self, mode='edit', evidence_id=selection[0])
             self.root.wait_window(dialog.top)
-
-    def _approve_evidence(self):
-        # 管理员审核通过证据，自动计算道德评分
-        selection = self.evidence_tree.selection()
-        if selection:
-            evidence, message = self.evidence_service.approve_evidence(selection[0])
-            if evidence:
-                messagebox.showinfo('成功', message)
-                self._load_evidences(self.current_entity_id)
-                self._generate_report(self.current_entity_id)
-            else:
-                messagebox.showerror('错误', message)
 
     def _reject_evidence(self):
         # 管理员审核驳回证据：将证据移至待定区域备份
@@ -1727,6 +1712,116 @@ class ScoreSlider(tk.Canvas):
         self._draw()
 
 
+class CopyCutSwitch(tk.Canvas):
+    """复制/剪切开关：左移＝复制文件，右移＝剪切文件（移动原文件）"""
+
+    WIDTH = 300
+    HEIGHT = 36
+    TRACK_LEFT = 15
+    TRACK_RIGHT = 285
+    TRACK_Y = 18
+    TRACK_HEIGHT = 10
+    THUMB_WIDTH = 18
+
+    def __init__(self, parent, variable=None, command=None, **kwargs):
+        bg = kwargs.pop('background', None)
+        if not bg:
+            try:
+                bg = parent.cget('background')
+            except tk.TclError:
+                bg = ''
+            if not bg:
+                bg = parent.tk.call('ttk::style', 'lookup', parent.winfo_class(), 'background')
+            if not bg or bg == '':
+                bg = 'SystemButtonFace'
+        super().__init__(parent, width=self.WIDTH, height=self.HEIGHT,
+                         highlightthickness=0, background=bg)
+        self._command = command
+        self._copy = True
+        self._draw()
+
+        self.bind('<Button-1>', self._on_click)
+        self.bind('<B1-Motion>', self._on_drag)
+        self.bind('<ButtonRelease-1>', self._on_release)
+        self.bind('<Configure>', lambda e: self._draw())
+
+    def _draw(self):
+        self.delete('all')
+        w = self.winfo_width() or self.WIDTH
+        h = self.winfo_height() or self.HEIGHT
+        if w < 280:
+            return
+        self.TRACK_LEFT = 15
+        self.TRACK_RIGHT = w - 15
+        self.TRACK_Y = h // 2
+        track_width = self.TRACK_RIGHT - self.TRACK_LEFT
+
+        # 轨道背景（整条）
+        self.create_rectangle(
+            self.TRACK_LEFT, self.TRACK_Y - self.TRACK_HEIGHT // 2,
+            self.TRACK_RIGHT, self.TRACK_Y + self.TRACK_HEIGHT // 2,
+            fill='#CCCCCC', outline='#BBBBBB'
+        )
+        # 已选一半高亮（复制=左半，剪切=右半）
+        if self._copy:
+            active_left, active_right = self.TRACK_LEFT, self.TRACK_LEFT + track_width // 2
+        else:
+            active_left, active_right = self.TRACK_LEFT + track_width // 2, self.TRACK_RIGHT
+        self.create_rectangle(
+            active_left, self.TRACK_Y - self.TRACK_HEIGHT // 2,
+            active_right, self.TRACK_Y + self.TRACK_HEIGHT // 2,
+            fill='#4A90D9', outline='#4A90D9'
+        )
+
+        # 左侧文案：复制文件
+        self.create_text(self.TRACK_LEFT + track_width // 4, self.TRACK_Y,
+                         text='复制文件', fill='#333333',
+                         font=('Microsoft YaHei', 9))
+        # 右侧文案：剪切文件
+        self.create_text(self.TRACK_LEFT + track_width * 3 // 4, self.TRACK_Y,
+                         text='剪切文件', fill='#333333',
+                         font=('Microsoft YaHei', 9))
+
+        # 滑块手柄（位于选中半区的中间）
+        if self._copy:
+            thumb_x = self.TRACK_LEFT + track_width // 4
+        else:
+            thumb_x = self.TRACK_LEFT + track_width * 3 // 4
+        half = self.THUMB_WIDTH // 2
+        self.create_rectangle(
+            thumb_x - half, self.TRACK_Y - self.THUMB_WIDTH,
+            thumb_x + half, self.TRACK_Y + self.THUMB_WIDTH,
+            fill='#2C6CB5', outline='#1F4E8C', tags='thumb'
+        )
+
+    def _on_click(self, event):
+        half = (self.TRACK_RIGHT - self.TRACK_LEFT) // 2
+        self._copy = event.x < self.TRACK_LEFT + half
+        self._draw()
+        if self._command:
+            self._command(self._copy)
+
+    def _on_drag(self, event):
+        half = (self.TRACK_RIGHT - self.TRACK_LEFT) // 2
+        self._copy = event.x < self.TRACK_LEFT + half
+        self._draw()
+        if self._command:
+            self._command(self._copy)
+
+    def _on_release(self, event):
+        if self._command:
+            self._command(self._copy)
+
+    def set_copy(self, copy):
+        """外部设置：copy=True 表示复制，False 表示剪切"""
+        self._copy = bool(copy)
+        self._draw()
+
+    def is_copy(self):
+        """返回当前是否为复制模式（True=复制，False=剪切）"""
+        return self._copy
+
+
 class EvidenceDialog:
     def __init__(self, parent, main_window, mode='create', entity_id=None, evidence_id=None):
         self.parent = parent
@@ -1795,11 +1890,21 @@ class EvidenceDialog:
         file_frame = ttk.Frame(form_frame)
         file_frame.grid(row=9, column=1, pady=5, sticky='w')
 
+        pick_row = ttk.Frame(file_frame)
+        pick_row.pack(anchor='w')
+
         self.file_path_var = tk.StringVar()
-        self.file_label = ttk.Label(file_frame, textvariable=self.file_path_var, width=22)
+        self.file_label = ttk.Label(pick_row, textvariable=self.file_path_var, width=22)
         self.file_label.pack(side=tk.LEFT)
 
-        ttk.Button(file_frame, text='选择文件', command=self._select_file).pack(side=tk.LEFT, padx=5)
+        ttk.Button(pick_row, text='选择文件', command=self._select_file).pack(side=tk.LEFT, padx=5)
+
+        # 复制/剪切开关：保存证据文件时对原文件是复制还是剪切（移动）
+        switch_row = ttk.Frame(file_frame)
+        switch_row.pack(anchor='w', pady=(6, 0))
+        ttk.Label(switch_row, text='文件处理：').pack(side=tk.LEFT)
+        self.copy_cut_switch = CopyCutSwitch(switch_row)
+        self.copy_cut_switch.pack(side=tk.LEFT)
 
         # 编辑模式下显示已有文件信息
         self.existing_file_frame = ttk.Frame(form_frame)
@@ -1920,7 +2025,8 @@ class EvidenceDialog:
                 legal_score=legal_score,
                 moral_score=moral_score,
                 tags=tags,
-                file_path=file_path
+                file_path=file_path,
+                cut=not self.copy_cut_switch.is_copy()
             )
             messagebox.showinfo('成功', '证据添加成功')
         else:
@@ -1930,6 +2036,7 @@ class EvidenceDialog:
                 'tags': tags,
                 'description': description,
                 'file_path': file_path,
+                'cut': not self.copy_cut_switch.is_copy(),
             }
             # 评分字段始终更新（0表示清除评分，保存为None）
             update_data['legal_score'] = legal_score

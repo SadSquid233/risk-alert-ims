@@ -26,22 +26,27 @@ class FileStorageRepository:
                 sha256_hash.update(chunk)
         return sha256_hash.hexdigest()
 
-    def save_file(self, entity_id, file_path, original_filename):
+    def save_file(self, entity_id, file_path, original_filename, cut=False):
         entity_dir = self._get_entity_dir(entity_id)
         if not os.path.exists(entity_dir):
             os.makedirs(entity_dir)
-        
+
         file_size = os.path.getsize(file_path)
         if file_size > MAX_FILE_SIZE:
             raise ValueError(f'File size exceeds maximum allowed size of {MAX_FILE_SIZE / 1024 / 1024} MB')
-        
+
         file_hash = self._generate_file_hash(file_path)
         _, ext = os.path.splitext(original_filename)
         new_filename = f'{file_hash}{ext}'
         destination_path = os.path.join(entity_dir, new_filename)
-        
-        shutil.copy2(file_path, destination_path)
-        
+
+        if cut:
+            # 剪切：移动源文件到证据目录，原文件被移除
+            shutil.move(file_path, destination_path)
+        else:
+            # 复制：保留源文件，仅拷贝
+            shutil.copy2(file_path, destination_path)
+
         return {
             'path': destination_path,
             'filename': new_filename,
