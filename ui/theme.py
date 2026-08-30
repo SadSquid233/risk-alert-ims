@@ -1,7 +1,9 @@
 """外观主题管理：跟随系统明暗 / 浅色 / 深色
 
-Windows 下通过注册表读取系统明暗模式；ttk 在浅色下使用系统原生主题（vista），
-深色下改用 clam 主题以便自定义配色；tk 控件通过 tk_setPalette + 遍历重设配色。
+Windows 下通过注册表读取系统明暗模式；ttk 统一使用 clam 基础主题（浅色/深色共用），
+仅切换配色。vista 与 clam 两种主题的默认内距/边框宽度/字体度量不同，若分别用于
+浅色和深色会导致每次切换时控件请求尺寸变化、UI 排布重排抖动，故统一同一主题。
+tk 控件通过 tk_setPalette + 遍历重设配色。
 主题偏好持久化到 data/theme_config.json（exe 打包后位于 Internal/data，升级不触碰）。
 """
 import json
@@ -135,11 +137,10 @@ class ThemeManager:
         palette = _PALETTES[self.mode]
 
         self._style = ttk.Style(root)
-        if self.mode == MODE_DARK:
-            # vista 主题无法自定义颜色，深色必须切换 clam 基础主题
-            self._style.theme_use('clam')
-        elif 'vista' in self._style.theme_names():
-            self._style.theme_use('vista')
+        # 浅色/深色统一使用 clam 基础主题，仅切换配色；
+        # 若浅色用 vista、深色用 clam，两者默认内距/边框宽度/字体度量不同，
+        # 每次切换都会引起控件请求尺寸变化，导致 UI 排布重排抖动。
+        self._style.theme_use('clam')
         self._configure_ttk(palette)
 
         root.configure(bg=palette['bg'])

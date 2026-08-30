@@ -42,6 +42,11 @@
 - 经验：ttk 组件的拖拽/调整由 Tk 类绑定处理（如 PanedWindow 分隔条、Treeview 列分隔线），可在**控件级** `bind` 相同事件并返回 `'break'` 阻止类绑定执行。
 - Treeview 列宽还需拦截 `Double-Button-1`，否则双击分隔线仍会自动调宽；新增此类交互一律使用 `lock_treeview_columns()`。
 
+### ttk 主题切换导致布局抖动
+
+- 事件（2026-08-30）：浅色用 `vista`、深色用 `clam` 两个不同 ttk 基础主题并来回 `theme_use`，每次切换都会重排布局产生 UI 抖动；实测两种主题下 `TButton/TCombobox/TNotebook/Treeview/TScrollbar/TRadiobutton` 的默认请求尺寸均不同，且该差异来自主题内部焦点环/边框宽度，无法靠样式 padding 强制收敛。
+- 教训：要让主题切换只变色、不变尺寸，必须**浅色/深色共用同一 ttk 基础主题**（本项目统一用 `clam`），颜色差异只通过调色板（`_configure_ttk`）体现；新增外观主题功能时不可为省事在不同模式下切换基础主题。
+
 ### PanedWindow 初始宽度特性
 
 - 经验（2026-08-30）：左栏锁定宽度时不能按内容自然宽度（约 398px）硬编码，原 PanedWindow 布局按请求尺寸分配的实际默认宽度约 536px；正确做法是先按原布局权重完成一次真实布局，再记录实际宽度并强制保持（`_locked_left_width` + `<Configure>` 里 `sashpos` 复位）。
