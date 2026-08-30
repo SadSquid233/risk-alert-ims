@@ -25,10 +25,14 @@ def display_db_name(db_path):
     return name[:-3] if name.lower().endswith('.db') else name
 
 
-def truncate_filename(name, max_len=28):
+ELLIPSIS = '······'
+ELLIPSIS_LEN = len(ELLIPSIS)
+
+
+def truncate_filename(name, max_len=20):
     """文件名过长时截断，但保留文件后缀名，中间用省略号。
 
-    例：'a_really_long_name_here.mp4' (超长) → 'a_really_l...mp4'
+    例：'a_really_long_name_here.mp4' (超长) → 'a_real······mp4'
     """
     if not name:
         return ''
@@ -38,11 +42,11 @@ def truncate_filename(name, max_len=28):
     _, ext = os.path.splitext(name)
     if not ext or len(ext) >= max_len:
         # 无后缀或后缀过长：直接截断结尾
-        return name[:max_len - 3] + '...'
-    head_budget = max_len - len(ext) - 3
+        return name[:max_len - ELLIPSIS_LEN] + ELLIPSIS
+    head_budget = max_len - len(ext) - ELLIPSIS_LEN
     if head_budget < 0:
         head_budget = 0
-    return name[:head_budget] + '...' + ext
+    return name[:head_budget] + ELLIPSIS + ext
 
 
 
@@ -1910,7 +1914,8 @@ class EvidenceDialog:
         existing_row = ttk.Frame(form_frame)
         existing_row.grid(row=10, column=1, pady=5, sticky='w')
         self.existing_file_var = tk.StringVar(value='无文件')
-        ttk.Label(existing_row, textvariable=self.existing_file_var).pack(side=tk.LEFT)
+        # 固定宽度防止长文件名撑开窗口把「查看文件」按钮挤出；过长部分将由 truncate_filename 省略
+        ttk.Label(existing_row, textvariable=self.existing_file_var, width=24, anchor='w').pack(side=tk.LEFT)
         self.view_file_button = ttk.Button(existing_row, text='查看文件', command=self._view_file)
         self.view_file_button.pack(side=tk.LEFT, padx=5)
         self.view_file_button.pack_forget()  # 无已有附件时隐藏
@@ -1963,9 +1968,7 @@ class EvidenceDialog:
             # 显示已有文件信息
             if evidence.file_path:
                 original_name = evidence.file_metadata.get('original_filename', evidence.file_path) if evidence.file_metadata else evidence.file_path
-                file_size = evidence.file_metadata.get('size', 0) if evidence.file_metadata else 0
-                size_str = f'{file_size / 1024:.1f} KB' if file_size < 1024 * 1024 else f'{file_size / 1024 / 1024:.1f} MB'
-                self.existing_file_var.set(f'{truncate_filename(original_name)} ({size_str})')
+                self.existing_file_var.set(truncate_filename(original_name))
                 self._existing_evidence = evidence
                 self.view_file_button.pack(side=tk.LEFT, padx=5)
             else:
