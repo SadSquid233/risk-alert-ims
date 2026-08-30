@@ -25,6 +25,27 @@ def display_db_name(db_path):
     return name[:-3] if name.lower().endswith('.db') else name
 
 
+def truncate_filename(name, max_len=28):
+    """文件名过长时截断，但保留文件后缀名，中间用省略号。
+
+    例：'a_really_long_name_here.mp4' (超长) → 'a_really_l...mp4'
+    """
+    if not name:
+        return ''
+    name = os.path.basename(name)
+    if len(name) <= max_len:
+        return name
+    _, ext = os.path.splitext(name)
+    if not ext or len(ext) >= max_len:
+        # 无后缀或后缀过长：直接截断结尾
+        return name[:max_len - 3] + '...'
+    head_budget = max_len - len(ext) - 3
+    if head_budget < 0:
+        head_budget = 0
+    return name[:head_budget] + '...' + ext
+
+
+
 def lock_treeview_columns(tree):
     """禁止通过拖动/双击列分隔线调整 Treeview 列宽，保留正常点击选择。
 
@@ -1715,15 +1736,18 @@ class ScoreSlider(tk.Canvas):
 
 
 class CopyCutSwitch(tk.Canvas):
-    """复制/剪切开关：始终只显示一段文字，拖动滑块到最左＝复制文件，最右＝剪切文件"""
+    """复制/剪切分段开关：两个并排胶囊，点击切换，选中项蓝底白字突出"""
 
-    WIDTH = 300
-    HEIGHT = 36
-    TRACK_LEFT = 15
-    TRACK_RIGHT = 285
-    TRACK_Y = 18
-    TRACK_HEIGHT = 10
-    THUMB_WIDTH = 18
+    WIDTH = 260
+    HEIGHT = 32
+    GAP = 4          # 两段之间间隙
+    SIDE_PAD = 10    # 左右内边距
+    RADIUS = 10      # 圆角半径
+
+    ACTIVE_BG = '#0078d7'
+    ACTIVE_FG = '#ffffff'
+    INACTIVE_BG = '#e1e1e1'
+    INACTIVE_FG = '#1f1f1f'
 
     def __init__(self, parent, variable=None, command=None, **kwargs):
         bg = kwargs.pop('background', None)
@@ -1740,77 +1764,64 @@ class CopyCutSwitch(tk.Canvas):
                          highlightthickness=0, background=bg)
         self._command = command
         self._copy = True
-        self._dragging = False
         self._draw()
 
         self.bind('<Button-1>', self._on_click)
-        self.bind('<B1-Motion>', self._on_drag)
-        self.bind('<ButtonRelease-1>', self._on_release)
         self.bind('<Configure>', lambda e: self._draw())
+
+    @staticmethod
+    def _rounded_rect(canvas, x1, y1, x2, y2, r, **kwargs):
+        """在 canvas 上绘制圆角矩形（smooth 多边形）"""
+        points = [
+            x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
+            x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
+            x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
+        ]
+        return canvas.create_polygon(points, smooth=True, **kwargs)
 
     def _draw(self):
         self.delete('all')
         w = self.winfo_width() or self.WIDTH
         h = self.winfo_height() or self.HEIGHT
-        if w < 280:
+        if w < 200:
             return
-        self.TRACK_LEFT = 15
-        self.TRACK_RIGHT = w - 15
-        self.TRACK_Y = h // 2
-        track_width = self.TRACK_RIGHT - self.TRACK_LEFT
-        half = self.THUMB_WIDTH // 2
+        seg_w = (w - self.SIDE_PAD * 2 - self.GAP) // 2
+        top = 2
+        bottom = h - 2
+        left1 = self.SIDE_PAD
+        left2 = left1 + seg_w + self.GAP
 
-        # 轨道背景（整条）
-        self.create_rectangle(
-            self.TRACK_LEFT, self.TRACK_Y - self.TRACK_HEIGHT // 2,
-            self.TRACK_RIGHT, self.TRACK_Y + self.TRACK_HEIGHT // 2,
-            fill='#CCCCCC', outline='#BBBBBB'
-        )
-        # 已选一半高亮（复制=左半，剪切=右半）
-        if self._copy:
-            active_left, active_right = self.TRACK_LEFT, self.TRACK_LEFT + track_width // 2
+        # 左段：复制文件
+        copy_active = self._copy
+        self._rounded_rect(self, left1, top, left1 + seg_w, bottom, self.RADIUS,
+                           fill=self.ACTIVE_BG if copy_active else self.INACTIVE_BG,
+                           outline='')
+        self.create_text(left1 + seg_w // 2, h // 2, text='复制文件',
+                         fill=self.ACTIVE_FG if copy_active else self.INACTIVE_FG,
+                         font=('Microsoft YaHei', 10))
+
+        # 右段：剪切文件
+        self._rounded_rect(self, left2, top, left2 + seg_w, bottom, self.RADIUS,
+                           fill=self.ACTIVE_BG if not copy_active else self.INACTIVE_BG,
+                           outline='')
+        self.create_text(left2 + seg_w // 2, h // 2, text='剪切文件',
+                         fill=self.ACTIVE_FG if not copy_active else self.INACTIVE_FG,
+                         font=('Microsoft YaHei', 10))
+
+    def _on_click(self, event):
+        w = self.winfo_width() or self.WIDTH
+        seg_w = (w - self.SIDE_PAD * 2 - self.GAP) // 2
+        left1 = self.SIDE_PAD
+        left2 = left1 + seg_w + self.GAP
+        if left1 <= event.x <= left1 + seg_w:
+            self._copy = True
+        elif left2 <= event.x <= left2 + seg_w:
+            self._copy = False
         else:
-            active_left, active_right = self.TRACK_LEFT + track_width // 2, self.TRACK_RIGHT
-        self.create_rectangle(
-            active_left, self.TRACK_Y - self.TRACK_HEIGHT // 2,
-            active_right, self.TRACK_Y + self.TRACK_HEIGHT // 2,
-            fill='#4A90D9', outline='#4A90D9'
-        )
-
-        # 滑块手柄（拖到左半＝复制，右半＝剪切）
-        thumb_x = self.TRACK_LEFT + (track_width // 4 if self._copy else track_width * 3 // 4)
-        self.create_rectangle(
-            thumb_x - half, self.TRACK_Y - self.THUMB_WIDTH,
-            thumb_x + half, self.TRACK_Y + self.THUMB_WIDTH,
-            fill='#2C6CB5', outline='#1F4E8C', tags='thumb'
-        )
-
-        # 始终只显示一段文字：随滑块位置变化
-        self.create_text(
-            self.TRACK_LEFT + track_width // 2, self.TRACK_Y,
-            text='复制文件' if self._copy else '剪切文件',
-            fill='#111111', font=('Microsoft YaHei', 10)
-        )
-
-    def _update_from_x(self, x):
-        track_width = self.TRACK_RIGHT - self.TRACK_LEFT
-        self._copy = x < self.TRACK_LEFT + track_width // 2
+            return
         self._draw()
         if self._command:
             self._command(self._copy)
-
-    def _on_click(self, event):
-        self._dragging = True
-        self._update_from_x(event.x)
-
-    def _on_drag(self, event):
-        if not self._dragging:
-            return
-        self._update_from_x(event.x)
-
-    def _on_release(self, event):
-        self._dragging = False
-        self._update_from_x(event.x)
 
     def set_copy(self, copy):
         """外部设置：copy=True 表示复制，False 表示剪切"""
@@ -1886,19 +1897,23 @@ class EvidenceDialog:
         self.description_text = tk.Text(form_frame, width=30, height=6)
         self.description_text.grid(row=8, column=1, sticky='w', pady=5)
 
-        # 文件上传区域：证据文件 + 选择文件按钮同一行，文件处理开关另起一行
+        # 文件上传区域：证据文件 + 选择文件按钮同一行；已有文件另起一行；复制/剪切开关在其后
         tk.Label(form_frame, text='证据文件：', width=15, anchor='w').grid(row=9, column=0, sticky='w', pady=5)
         file_frame = ttk.Frame(form_frame)
         file_frame.grid(row=9, column=1, pady=5, sticky='w')
 
-        pick_row = ttk.Frame(file_frame)
-        pick_row.pack(anchor='w')
-
         self.file_path_var = tk.StringVar()
-        self.file_label = ttk.Label(pick_row, textvariable=self.file_path_var, width=22)
-        self.file_label.pack(side=tk.LEFT)
+        ttk.Button(file_frame, text='选择文件', command=self._select_file).pack(side=tk.LEFT, padx=5)
 
-        ttk.Button(pick_row, text='选择文件', command=self._select_file).pack(side=tk.LEFT, padx=5)
+        # 已有文件：显示所选手动文件或已有附件文件名；无文件时显示「无文件」
+        tk.Label(form_frame, text='已有文件：', width=15, anchor='w').grid(row=10, column=0, sticky='w', pady=5)
+        existing_row = ttk.Frame(form_frame)
+        existing_row.grid(row=10, column=1, pady=5, sticky='w')
+        self.existing_file_var = tk.StringVar(value='无文件')
+        ttk.Label(existing_row, textvariable=self.existing_file_var).pack(side=tk.LEFT)
+        self.view_file_button = ttk.Button(existing_row, text='查看文件', command=self._view_file)
+        self.view_file_button.pack(side=tk.LEFT, padx=5)
+        self.view_file_button.pack_forget()  # 无已有附件时隐藏
 
         # 复制/剪切开关：保存证据文件时对原文件是复制还是剪切（移动）
         tk.Label(form_frame, text='文件处理：', width=15, anchor='w').grid(row=11, column=0, sticky='w', pady=5)
@@ -1906,14 +1921,6 @@ class EvidenceDialog:
         switch_row.grid(row=11, column=1, pady=5, sticky='w')
         self.copy_cut_switch = CopyCutSwitch(switch_row)
         self.copy_cut_switch.pack(side=tk.LEFT)
-
-        # 编辑模式下显示已有文件信息
-        self.existing_file_frame = ttk.Frame(form_frame)
-        self.existing_file_frame.grid(row=12, column=1, pady=2, sticky='w')
-        self.existing_file_label = ttk.Label(self.existing_file_frame, text='')
-        self.existing_file_label.pack(side=tk.LEFT)
-        ttk.Button(self.existing_file_frame, text='查看文件', command=self._view_file).pack(side=tk.LEFT, padx=5)
-        self.existing_file_frame.grid_remove()
 
         btn_frame = ttk.Frame(self.top)
         btn_frame.pack(fill=tk.X, padx=20, pady=10)
@@ -1958,9 +1965,12 @@ class EvidenceDialog:
                 original_name = evidence.file_metadata.get('original_filename', evidence.file_path) if evidence.file_metadata else evidence.file_path
                 file_size = evidence.file_metadata.get('size', 0) if evidence.file_metadata else 0
                 size_str = f'{file_size / 1024:.1f} KB' if file_size < 1024 * 1024 else f'{file_size / 1024 / 1024:.1f} MB'
-                self.existing_file_label.config(text=f'已有文件: {original_name} ({size_str})')
-                self.existing_file_frame.grid()
+                self.existing_file_var.set(f'{truncate_filename(original_name)} ({size_str})')
                 self._existing_evidence = evidence
+                self.view_file_button.pack(side=tk.LEFT, padx=5)
+            else:
+                self.existing_file_var.set('无文件')
+                self.view_file_button.pack_forget()
 
     def _select_file(self):
         from tkinter import filedialog
@@ -1976,6 +1986,8 @@ class EvidenceDialog:
         )
         if file_path:
             self.file_path_var.set(file_path)
+            self.existing_file_var.set(truncate_filename(file_path))
+            self.view_file_button.pack_forget()  # 新选择文件，尚未保存，无附件可查看
 
     def _view_file(self):
         evidence = getattr(self, '_existing_evidence', None)
