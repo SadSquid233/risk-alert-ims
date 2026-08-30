@@ -2046,52 +2046,56 @@ class EvidenceDialog:
             messagebox.showwarning('提示', '请选择严重程度')
             return
 
-        # 管理员直接评分：法律/道德评分作为最终评分（无需评审意见）
-        legal_score = None
-        moral_score = None
-        if self.is_admin:
-            # 滑块取值（0 表示未评分）
-            legal_val = round(self.legal_score_var.get(), 1)
-            legal_score = None if legal_val <= 0 else legal_val
+        try:
+            # 管理员直接评分：法律/道德评分作为最终评分（无需评审意见）
+            legal_score = None
+            moral_score = None
+            if self.is_admin:
+                # 滑块取值（0 表示未评分）
+                legal_val = round(self.legal_score_var.get(), 1)
+                legal_score = None if legal_val <= 0 else legal_val
 
-            moral_val = round(self.moral_score_var.get(), 1)
-            moral_score = None if moral_val <= 0 else moral_val
+                moral_val = round(self.moral_score_var.get(), 1)
+                moral_score = None if moral_val <= 0 else moral_val
 
-        # 严重程度：选择「自动」则按法律/道德评分均分推断；否则信任用户选择
-        if severity_display == SEVERITY_AUTO_LABEL:
-            severity = infer_severity(legal_score, moral_score)
-        else:
-            severity = next(k for k, v in SEVERITY_LEVELS.items() if v == severity_display)
+            # 严重程度：选择「自动」则按法律/道德评分均分推断；否则信任用户选择
+            if severity_display == SEVERITY_AUTO_LABEL:
+                severity = infer_severity(legal_score, moral_score)
+            else:
+                severity = next(k for k, v in SEVERITY_LEVELS.items() if v == severity_display)
 
-        if self.mode == 'create':
-            self.evidence_service.create_evidence(
-                entity_id=self.entity_id,
-                source=source,
-                description=description,
-                severity=severity,
-                legal_score=legal_score,
-                moral_score=moral_score,
-                tags=tags,
-                file_path=file_path,
-                cut=not self.copy_cut_switch.is_copy()
-            )
-            messagebox.showinfo('成功', '证据添加成功')
-        else:
-            update_data = {
-                'severity': severity,
-                'source': source,
-                'tags': tags,
-                'description': description,
-                'file_path': file_path,
-                'cut': not self.copy_cut_switch.is_copy(),
-            }
-            # 评分字段始终更新（0表示清除评分，保存为None）
-            update_data['legal_score'] = legal_score
-            update_data['moral_score'] = moral_score
+            if self.mode == 'create':
+                self.evidence_service.create_evidence(
+                    entity_id=self.entity_id,
+                    source=source,
+                    description=description,
+                    severity=severity,
+                    legal_score=legal_score,
+                    moral_score=moral_score,
+                    tags=tags,
+                    file_path=file_path,
+                    cut=not self.copy_cut_switch.is_copy()
+                )
+            else:
+                update_data = {
+                    'severity': severity,
+                    'source': source,
+                    'tags': tags,
+                    'description': description,
+                    'file_path': file_path,
+                    'cut': not self.copy_cut_switch.is_copy(),
+                }
+                # 评分字段始终更新（0表示清除评分，保存为None）
+                update_data['legal_score'] = legal_score
+                update_data['moral_score'] = moral_score
 
-            self.evidence_service.update_evidence(evidence_id=self.evidence_id, **update_data)
-            messagebox.showinfo('成功', '证据更新成功')
+                self.evidence_service.update_evidence(evidence_id=self.evidence_id, **update_data)
+        except Exception as e:
+            # 保存失败（如文件被占用/超限等）：给出明确提示并保持窗口打开，避免界面看似无响应
+            messagebox.showerror('保存失败', f'保存时出错：\n{str(e)}')
+            return
 
+        messagebox.showinfo('成功', '证据添加成功' if self.mode == 'create' else '证据更新成功')
         self.main_window.refresh_evidence_list()
         self.top.destroy()
 
