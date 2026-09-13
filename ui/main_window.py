@@ -1873,10 +1873,16 @@ class CopyCutSwitch(tk.Canvas):
 
 
 class RemoveFileDialog(tk.Toplevel):
-    """移除已有附件：二次确认并选择处理方式（软删除 / 硬删除 / 移入暂存区）"""
+    """附件处理方式选择：移除已有附件时，或更换附件时处理原附件时弹出"""
 
     WIDTH = 520
-    HEIGHT = 320
+    HEIGHT = 340
+
+    PURPOSES = {
+        'remove': ('移除证据文件', '请选择移除方式（保存时生效）：', None),
+        'replace': ('更换证据文件', '请选择原附件的处理方式（保存时生效）：',
+                    '确认后继续选择新文件；保存时原附件按所选方式处理。'),
+    }
 
     # 选项按风险从低到高排列，图标颜色即风险提示（绿=可逆 / 黄=需谨慎 / 红=不可逆）
     OPTIONS = (
@@ -1887,13 +1893,14 @@ class RemoveFileDialog(tk.Toplevel):
 
     ICON_COLORS = {'safe': '#1a7f37', 'warn': '#d99b00', 'danger': '#c02020'}
 
-    def __init__(self, parent, filename):
+    def __init__(self, parent, filename, purpose='remove'):
         super().__init__(parent)
         self.result = None
-        self.mode_var = tk.StringVar(value=FILE_REMOVE_SOFT)
+        self.mode_var = tk.StringVar(value=FILE_REMOVE_STAGING)
         self._icons = []   # 保持 PhotoImage 引用，避免被回收后图标消失
 
-        self.title('移除证据文件')
+        title, question, hint = self.PURPOSES.get(purpose, self.PURPOSES['remove'])
+        self.title(title)
         self.geometry(f'{self.WIDTH}x{self.HEIGHT}')
         self.resizable(False, False)
         center_window(self, self.WIDTH, self.HEIGHT)
@@ -1902,8 +1909,7 @@ class RemoveFileDialog(tk.Toplevel):
         ttk.Label(self, text='该证据已有附件：', font=('', 11, 'bold')).pack(
             anchor='w', padx=20, pady=(14, 2))
         ttk.Label(self, text=truncate_filename(filename, 48)).pack(anchor='w', padx=20)
-        ttk.Label(self, text='请选择移除方式（保存时生效）：').pack(
-            anchor='w', padx=20, pady=(12, 4))
+        ttk.Label(self, text=question).pack(anchor='w', padx=20, pady=(12, 4))
 
         for value, risk, label, desc in self.OPTIONS:
             icon = self._risk_icon(risk)
@@ -1911,6 +1917,10 @@ class RemoveFileDialog(tk.Toplevel):
             ttk.Radiobutton(self, text=f'{label}：{desc}', value=value,
                             variable=self.mode_var, image=icon,
                             compound='left').pack(anchor='w', padx=28, pady=4)
+
+        if hint:
+            ttk.Label(self, text=hint, foreground='gray').pack(
+                anchor='w', padx=28, pady=(8, 0))
 
         btn_frame = ttk.Frame(self)
         btn_frame.pack(side=tk.BOTTOM, pady=14)
@@ -1924,8 +1934,8 @@ class RemoveFileDialog(tk.Toplevel):
         self.destroy()
 
     @classmethod
-    def ask(cls, parent, filename):
-        dialog = cls(parent, filename)
+    def ask(cls, parent, filename, purpose='remove'):
+        dialog = cls(parent, filename, purpose)
         parent.wait_window(dialog)
         return dialog.result
 
@@ -2077,7 +2087,8 @@ class EvidenceDialog:
         self.is_admin = getattr(main_window, 'user', None) and main_window.user.role == 'admin'
         self._existing_evidence = None   # 编辑模式：该证据原有的附件
         self._file_removed = False       # 是否已请求移除附件（保存时生效）
-        self._file_remove_mode = FILE_REMOVE_SOFT  # 移除方式：软删除/硬删除/移入暂存区
+        # 原附件处理方式（移除附件、或更换附件时处理原附件都用它），默认移入暂存区
+        self._detach_mode = FILE_REMOVE_STAGING
 
         self.top = tk.Toplevel(parent)
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
@@ -2292,7 +2303,7 @@ class EvidenceDialog:
                 mode = RemoveFileDialog.ask(self.top, self._existing_file_name())
                 if not mode:
                     return
-                self._file_remove_mode = mode
+                self._detach_mode = mode
             self._file_removed = True
             self._clear_file_display()
         self._update_remove_button()
@@ -2316,16 +2327,13 @@ class EvidenceDialog:
         self.top.geometry(centered_geometry(self.top, self.DIALOG_WIDTH, height))
 
     def _select_file(self):
-        # 编辑已有附件的证据：换文件会影响磁盘上的原附件，先二次确认
+        # 编辑已有附件的证据：换文件会让原附件离开证据，先让用户选定处理方式
         if self._has_existing_attachment():
-            if not messagebox.askyesno(
-                    '确认更换附件',
-                    '该证据已有附件：\n{}\n\n'
-                    '继续选择新文件后，保存时原附件将被移入回收站（可恢复）。\n'
-                    '注意：已在程序证据目录中的文件不能再作为新附件。\n是否继续？'.format(
-                        truncate_filename(self._existing_file_name(), 40)),
-                    parent=self.top):
+            mode = RemoveFileDialog.ask(
+                self.top, self._existing_file_name(), purpose='replace')
+            if not mode:
                 return
+            self._detach_mode = mode
         from tkinter import filedialog
         file_path = filedialog.askopenfilename(
             parent=self.top,
@@ -2423,7 +2431,9 @@ class EvidenceDialog:
                     'description': description,
                     'file_path': file_path,
                     'cut': not self.copy_cut_switch.is_copy(),
-                    'remove_mode': self._file_remove_mode if self._file_removed else None,
+                    # 附件处理方式：移除附件、或选了新文件（原附件被替换）时才需要传给服务层
+                    'detach_mode': (self._detach_mode
+                                    if (self._file_removed or file_path) else None),
                 }
                 # 评分字段始终更新（0表示清除评分，保存为None）
                 update_data['legal_score'] = legal_score

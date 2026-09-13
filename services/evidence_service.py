@@ -64,10 +64,11 @@ class EvidenceService:
     def get_evidences_by_entity(self, entity_id):
         return self.db_repo.get_evidences_by_entity_id(entity_id)
 
-    def update_evidence(self, evidence_id, remove_mode=None, **kwargs):
-        """更新证据；remove_mode 指定移除附件的方式（None 表示不移除）
+    def update_evidence(self, evidence_id, detach_mode=None, **kwargs):
+        """更新证据；detach_mode 指定附件离开证据时的处理方式（None 表示不动附件）
 
         soft：仅解除关联，文件留在证据目录；hard：彻底删除；staging：移入暂存区。
+        「移除附件」与「更换附件时的原附件」都走这个参数；更换附件未指定时按 staging 处理。
         """
         evidence = self.db_repo.get_evidence_by_id(evidence_id)
         if not evidence:
@@ -103,17 +104,18 @@ class EvidenceService:
                     saved_file = self.file_repo.save_file(
                         evidence.entity_id, new_file_path, os.path.basename(new_file_path),
                         cut=cut)
-                    # 旧副本不再被任何证据引用时移入程序内回收站（可恢复），仍被引用则原地保留
+                    # 原附件按用户选择的方式处理（未指定时默认移入暂存区）
                     if evidence.file_path and evidence.file_path != saved_file['filename']:
-                        moved_file = self._retire_file(evidence)
+                        moved_file, purge_after_save = self._detach_file(
+                            evidence, detach_mode or FILE_REMOVE_STAGING)
                     evidence.file_path = saved_file['filename']
                     evidence.file_metadata = {
                         'original_filename': saved_file['original_filename'],
                         'size': saved_file['size'],
                         'hash': saved_file['hash']
                     }
-                elif remove_mode:
-                    moved_file, purge_after_save = self._detach_file(evidence, remove_mode)
+                elif detach_mode:
+                    moved_file, purge_after_save = self._detach_file(evidence, detach_mode)
                     evidence.file_path = None
                     evidence.file_metadata = {}
 
@@ -138,7 +140,10 @@ class EvidenceService:
         return bool(file_path) and self.file_repo.is_inside_storage(file_path)
 
     def _detach_file(self, evidence, mode):
-        """按用户选择移除附件（三种方式都断开关联），返回 (移走的文件供回滚, 写库后要彻底删除的路径)"""
+        """按所选方式处理要离开证据的附件（三种都会断开关联）
+
+        返回 (移走的文件供回滚, 写库成功后要彻底删除的路径)。
+        """
         filename = evidence.file_path
         if not filename:
             return None, None
@@ -177,19 +182,6 @@ class EvidenceService:
     def get_staging_files(self):
         """暂存区文件列表（含原证据关联信息），供界面查看"""
         return self.file_repo.list_staging_files()
-
-    def _retire_file(self, evidence):
-        """把证据的旧副本移入程序内回收站，返回 (回收站路径, 原文件名) 供回滚
-
-        说明：证据文件由本程序独占管理（存储目录内的文件不允许再次导入），
-        因此替换附件时旧副本可以直接移入回收站。
-        """
-        original_name = (evidence.file_metadata or {}).get('original_filename')
-        recycle_path = self.file_repo.move_to_recycle(
-            evidence.entity_id, evidence.file_path, original_name)
-        if not recycle_path:
-            return None
-        return recycle_path, evidence.file_path
 
     def _rollback_file_write(self, entity_id, saved_file, source_file, cut, moved_file):
         """写库失败时回滚本次文件操作，返回追加到错误信息后的说明"""

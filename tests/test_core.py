@@ -243,7 +243,7 @@ class TestCore:
             self.log_result('附件上传测试', True, f'附件已保存：{evidence.file_path}')
 
             updated, _ = self.evidence_service.update_evidence(
-                evidence.id, file_path=None, remove_mode='soft')
+                evidence.id, file_path=None, detach_mode='soft')
             assert updated.file_path is None, '附件关联未解除'
             assert not updated.file_metadata, '附件元数据未清空'
             assert self.evidence_service.get_evidence(evidence.id).file_path is None, '重新读取后附件仍在'
@@ -284,14 +284,27 @@ class TestCore:
                     severity='moderate', legal_score=5, moral_score=5,
                     file_path=source_path)
 
-            # 1) 替换附件：旧副本进回收站，不是被删除
+            # 1) 替换附件：未指定处理方式时默认移入暂存区（并记录原证据信息）
             first = make_evidence(file_a)
             old_blob = self.evidence_service.file_repo.get_file(entity.id, first.file_path)
             self.evidence_service.update_evidence(first.id, file_path=file_b, cut=False)
-            recycled = os.listdir(settings.RECYCLE_BIN_DIR)
             assert not os.path.exists(old_blob), '旧副本应已移出证据目录'
-            assert any('附件A' in name for name in recycled), f'旧副本未进入回收站：{recycled}'
-            self.log_result('替换附件-旧副本进回收站', True, f'回收站：{recycled}')
+            staged = os.listdir(settings.STAGING_DIR)
+            assert any('附件A' in name for name in staged), f'旧副本未进入暂存区：{staged}'
+            old_record = next((r for r in self.evidence_service.get_staging_files()
+                               if '附件A' in r['staged_name']), None)
+            assert old_record and old_record.get('evidence_id') == first.id, '暂存区未记录原证据'
+            self.log_result('替换附件-原附件默认进暂存区', True, f'暂存区：{staged}')
+
+            # 1b) 指定软删除时改走回收站
+            first = self.evidence_service.get_evidence(first.id)
+            soft_blob = self.evidence_service.file_repo.get_file(entity.id, first.file_path)
+            self.evidence_service.update_evidence(
+                first.id, file_path=file_a, cut=False, detach_mode='soft')
+            recycled = os.listdir(settings.RECYCLE_BIN_DIR)
+            assert not os.path.exists(soft_blob), '旧副本应已移出证据目录'
+            assert any('附件B' in name for name in recycled), f'旧副本未进入回收站：{recycled}'
+            self.log_result('替换附件-指定软删除进回收站', True, f'回收站：{recycled}')
 
             # 2) 已在证据存储目录中的文件不允许再次导入
             recycled_file = os.path.join(settings.RECYCLE_BIN_DIR, recycled[0])
@@ -367,7 +380,7 @@ class TestCore:
             # 硬删除：保存成功后文件从磁盘彻底消失，回收站不留副本
             hard = make(source('硬删除.txt', '硬删除内容'))
             hard_blob = self.evidence_service.file_repo.get_file(entity.id, hard.file_path)
-            self.evidence_service.update_evidence(hard.id, file_path=None, remove_mode='hard')
+            self.evidence_service.update_evidence(hard.id, file_path=None, detach_mode='hard')
             assert not os.path.exists(hard_blob), '硬删除后文件仍在证据目录'
             recycled = os.listdir(settings.RECYCLE_BIN_DIR) if os.path.exists(settings.RECYCLE_BIN_DIR) else []
             assert not any('硬删除' in name for name in recycled), f'硬删除不应在回收站留副本：{recycled}'
@@ -376,7 +389,7 @@ class TestCore:
             # 移入暂存区：文件出现在暂存区，证据目录不再有
             staged = make(source('暂存.txt', '暂存内容'))
             staged_blob = self.evidence_service.file_repo.get_file(entity.id, staged.file_path)
-            self.evidence_service.update_evidence(staged.id, file_path=None, remove_mode='staging')
+            self.evidence_service.update_evidence(staged.id, file_path=None, detach_mode='staging')
             staged_files = os.listdir(settings.STAGING_DIR) if os.path.exists(settings.STAGING_DIR) else []
             assert not os.path.exists(staged_blob), '移入暂存区后文件仍在证据目录'
             assert any('暂存' in name for name in staged_files), f'文件未进入暂存区：{staged_files}'
@@ -385,7 +398,7 @@ class TestCore:
             # 软删除：文件进回收站，证据目录里不再保留
             soft = make(source('软删除.txt', '软删除内容'))
             soft_blob = self.evidence_service.file_repo.get_file(entity.id, soft.file_path)
-            self.evidence_service.update_evidence(soft.id, file_path=None, remove_mode='soft')
+            self.evidence_service.update_evidence(soft.id, file_path=None, detach_mode='soft')
             assert not os.path.exists(soft_blob), '软删除后文件仍在证据目录'
             recycled = os.listdir(settings.RECYCLE_BIN_DIR) if os.path.exists(settings.RECYCLE_BIN_DIR) else []
             assert any('软删除' in name for name in recycled), f'软删除文件未进回收站：{recycled}'
@@ -394,7 +407,8 @@ class TestCore:
 
             # 暂存区记录：持久化原证据关联信息，便于后续恢复
             staged_records = self.evidence_service.get_staging_files()
-            staged_record = next((r for r in staged_records if r['staged_name'] in staged_files), None)
+            staged_record = next((r for r in staged_records
+                                  if r['staged_name'].startswith('暂存_')), None)
             assert staged_record, f'暂存区索引缺少记录：{staged_records}'
             assert staged_record.get('evidence_id') == staged.id, '暂存区未记录原证据 ID'
             assert staged_record.get('entity_name') == entity.nickname, '暂存区未记录原实体名称'
@@ -611,3 +625,4 @@ if __name__ == '__main__':
     tester = TestCore()
     success = tester.run_all_tests()
     sys.exit(0 if success else 1)
+
