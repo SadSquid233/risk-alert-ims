@@ -1867,6 +1867,9 @@ class CopyCutSwitch(tk.Canvas):
 
 
 class EvidenceDialog:
+    DIALOG_WIDTH = 500
+    DIALOG_HEIGHT = 580
+
     def __init__(self, parent, main_window, mode='create', entity_id=None, evidence_id=None):
         self.parent = parent
         self.main_window = main_window
@@ -1878,11 +1881,11 @@ class EvidenceDialog:
 
         self.top = tk.Toplevel(parent)
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
-        self.top.geometry('500x580')
+        self.top.geometry(f'{self.DIALOG_WIDTH}x{self.DIALOG_HEIGHT}')
         self.top.resizable(False, False)
         # 作为主窗口的瞬态子窗口：层级在主界面之上，避免被主窗口盖住
         self.top.transient(parent)
-        center_window(self.top, 500, 580)
+        center_window(self.top, self.DIALOG_WIDTH, self.DIALOG_HEIGHT)
 
         self._create_widgets()
 
@@ -1941,23 +1944,37 @@ class EvidenceDialog:
         self.file_path_var = tk.StringVar()
         ttk.Button(file_frame, text='选择文件', command=self._select_file).pack(side=tk.LEFT, padx=5)
 
-        # 已有文件：显示所选手动文件或已有附件文件名；无文件时显示「无文件」
-        tk.Label(form_frame, text='已有文件：', width=15, anchor='w').grid(row=10, column=0, sticky='w', pady=5)
-        existing_row = ttk.Frame(form_frame)
-        existing_row.grid(row=10, column=1, pady=5, sticky='w')
+        # 已有文件：显示所选择文件或已有附件文件名；仅在证据文件有内容时才显示该行
+        self.existing_label = tk.Label(form_frame, text='已有文件：', width=15, anchor='w')
+        self.existing_label.grid(row=10, column=0, sticky='w', pady=5)
+        self.existing_row = ttk.Frame(form_frame)
+        self.existing_row.grid(row=10, column=1, pady=5, sticky='w')
         self.existing_file_var = tk.StringVar(value='无文件')
         # 固定宽度防止长文件名撑开窗口把「查看文件」按钮挤出；过长部分将由 truncate_filename 省略
-        ttk.Label(existing_row, textvariable=self.existing_file_var, width=24, anchor='w').pack(side=tk.LEFT)
-        self.view_file_button = ttk.Button(existing_row, text='查看文件', command=self._view_file)
+        ttk.Label(self.existing_row, textvariable=self.existing_file_var, width=24, anchor='w').pack(side=tk.LEFT)
+        self.view_file_button = ttk.Button(self.existing_row, text='查看文件', command=self._view_file)
         self.view_file_button.pack(side=tk.LEFT, padx=5)
         self.view_file_button.pack_forget()  # 无已有附件时隐藏
 
-        # 复制/剪切开关：保存证据文件时对原文件是复制还是剪切（移动）
-        tk.Label(form_frame, text='文件处理：', width=15, anchor='w').grid(row=11, column=0, sticky='w', pady=5)
-        switch_row = ttk.Frame(form_frame)
-        switch_row.grid(row=11, column=1, pady=5, sticky='w')
-        self.copy_cut_switch = CopyCutSwitch(switch_row)
+        # 复制/剪切开关：保存证据文件时对原文件是复制还是剪切（移动）；同样仅在证据文件有内容时显示
+        self.processing_label = tk.Label(form_frame, text='文件处理：', width=15, anchor='w')
+        self.processing_label.grid(row=11, column=0, sticky='w', pady=5)
+        self.switch_row = ttk.Frame(form_frame)
+        self.switch_row.grid(row=11, column=1, pady=5, sticky='w')
+        self.copy_cut_switch = CopyCutSwitch(self.switch_row)
         self.copy_cut_switch.pack(side=tk.LEFT)
+
+        # 量出这两行占用的高度，供隐藏时收缩窗口；初始无证据文件，直接隐藏
+        self.top.update_idletasks()
+        full_height = self.top.winfo_reqheight()
+        for widget in self._file_rows_widgets():
+            widget.grid_remove()
+        self.top.update_idletasks()
+        self._file_rows_height = full_height - self.top.winfo_reqheight()
+        for widget in self._file_rows_widgets():
+            widget.grid()
+        self._file_rows_visible = True
+        self._set_file_rows_visible(False)
 
         btn_frame = ttk.Frame(self.top)
         btn_frame.pack(fill=tk.X, padx=20, pady=10)
@@ -2003,9 +2020,37 @@ class EvidenceDialog:
                 self.existing_file_var.set(truncate_filename(original_name))
                 self._existing_evidence = evidence
                 self.view_file_button.pack(side=tk.LEFT, padx=5)
+                self._set_file_rows_visible(True)
             else:
                 self.existing_file_var.set('无文件')
                 self.view_file_button.pack_forget()
+                self._set_file_rows_visible(False)
+
+    def _file_rows_widgets(self):
+        """「已有文件」「文件处理」两行的全部控件（标签 + 内容行）"""
+        return (self.existing_label, self.existing_row,
+                self.processing_label, self.switch_row)
+
+    def _set_file_rows_visible(self, visible):
+        """是否显示「已有文件」「文件处理」两行：证据文件尚无内容时整行隐藏，窗口高度随之收缩
+
+        仅在状态变化时调整窗口尺寸，避免窗口反复抖动。
+        """
+        if visible == self._file_rows_visible:
+            return
+        self._file_rows_visible = visible
+        for widget in self._file_rows_widgets():
+            if visible:
+                widget.grid()
+            else:
+                widget.grid_remove()
+        self.top.update_idletasks()
+        height = self.DIALOG_HEIGHT if visible else self.DIALOG_HEIGHT - self._file_rows_height
+        # 窗口不可拖动缩放，需临时解锁才能程序化改变高度
+        self.top.resizable(True, True)
+        self.top.geometry(f'{self.DIALOG_WIDTH}x{height}')
+        self.top.resizable(False, False)
+        center_window(self.top, self.DIALOG_WIDTH, height)
 
     def _select_file(self):
         from tkinter import filedialog
@@ -2024,6 +2069,7 @@ class EvidenceDialog:
             self.file_path_var.set(file_path)
             self.existing_file_var.set(truncate_filename(file_path))
             self.view_file_button.pack_forget()  # 新选择文件，尚未保存，无附件可查看
+            self._set_file_rows_visible(True)
             # 文件对话框关闭后把焦点/层级还给证据面板，避免落到主界面
             self.top.focus_force()
             self.top.lift()
