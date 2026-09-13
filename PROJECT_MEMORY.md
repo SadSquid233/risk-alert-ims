@@ -67,3 +67,16 @@
 ## 测试约定
 
 - `tests/test_core.py` 通过 monkeypatch `config.settings` 的 DATABASE_PATH / FILE_STORAGE_PATH / ACCOUNTS_DB_PATH / DATA_DIR / STORAGE_DIR / 配置路径隔离到临时文件；代码改动后必须全量跑通（当前 25 项用例）。
+
+## 待办事项（未决需求）
+
+### 暂存区「恢复关联」功能（未实现，用户尚未确定规则）
+
+- 现状（2026-09-13）：暂存区只支持查看与打开文件（菜单「管理 → 暂存区文件」）。把附件「移入暂存区」时，已在 `Internal/data/staging/index.json` 持久化了原证据关联信息（原文件名、`entity_id` / `entity_name`、`evidence_id`、`evidence_source`、`staged_at`、`size`），这份信息就是为后续恢复准备的，目前没有消费方。
+- 待用户确认的口径（确认后再实现）：
+  - 恢复目标：按记录的原实体/原证据恢复关联，还是允许「恢复为一条新证据」。
+  - 原证据已被删除时：静默忽略、还是恢复成新证据、还是提示后拒绝。
+  - 原证据已挂上别的附件时：覆盖、还是拒绝并提示。
+  - 跨库场景：暂存时所在库与当前活动库不同时是否允许恢复（证据目录按库隔离）。
+  - 恢复后暂存区条目（文件 + `index.json` 记录）如何清理。
+- 相关代码：`repositories/file_storage_repo.py`（`move_to_staging` / `list_staging_files` / 暂存区索引）、`services/evidence_service.py`（`get_staging_files`、`_detach_file`）、`ui/main_window.py`（`StagingAreaDialog`、`MainWindow._show_staging_area`）。
