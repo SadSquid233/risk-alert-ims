@@ -1878,16 +1878,20 @@ class RemoveFileDialog(tk.Toplevel):
     WIDTH = 520
     HEIGHT = 320
 
+    # 选项按风险从低到高排列，图标颜色即风险提示（绿=可逆 / 黄=需谨慎 / 红=不可逆）
     OPTIONS = (
-        (FILE_REMOVE_SOFT, '软删除', '移入回收站，可随时恢复'),
-        (FILE_REMOVE_HARD, '硬删除', '从磁盘彻底删除文件，不可恢复'),
-        (FILE_REMOVE_STAGING, '移入暂存区', '移动并记录原证据信息，便于后续恢复'),
+        (FILE_REMOVE_STAGING, 'safe', '移入暂存区', '移动并记录原证据信息，便于后续恢复'),
+        (FILE_REMOVE_SOFT, 'warn', '软删除', '移入回收站，可随时恢复'),
+        (FILE_REMOVE_HARD, 'danger', '硬删除', '从磁盘彻底删除文件，不可恢复'),
     )
+
+    ICON_COLORS = {'safe': '#1a7f37', 'warn': '#d99b00', 'danger': '#c02020'}
 
     def __init__(self, parent, filename):
         super().__init__(parent)
         self.result = None
         self.mode_var = tk.StringVar(value=FILE_REMOVE_SOFT)
+        self._icons = []   # 保持 PhotoImage 引用，避免被回收后图标消失
 
         self.title('移除证据文件')
         self.geometry(f'{self.WIDTH}x{self.HEIGHT}')
@@ -1901,9 +1905,12 @@ class RemoveFileDialog(tk.Toplevel):
         ttk.Label(self, text='请选择移除方式（保存时生效）：').pack(
             anchor='w', padx=20, pady=(12, 4))
 
-        for value, label, desc in self.OPTIONS:
+        for value, risk, label, desc in self.OPTIONS:
+            icon = self._risk_icon(risk)
+            self._icons.append(icon)
             ttk.Radiobutton(self, text=f'{label}：{desc}', value=value,
-                            variable=self.mode_var).pack(anchor='w', padx=30, pady=4)
+                            variable=self.mode_var, image=icon,
+                            compound='left').pack(anchor='w', padx=28, pady=4)
 
         btn_frame = ttk.Frame(self)
         btn_frame.pack(side=tk.BOTTOM, pady=14)
@@ -1921,6 +1928,51 @@ class RemoveFileDialog(tk.Toplevel):
         dialog = cls(parent, filename)
         parent.wait_window(dialog)
         return dialog.result
+
+    def _risk_icon(self, risk, size=16):
+        """按风险等级绘制小图标：safe 绿色圆形对勾，warn/danger 黄色/红色三角警告
+
+        图标直接按像素画在 PhotoImage 上（不用 emoji，避免字体缺失时显示成方块），
+        非图形区域保持透明，以便与单选按钮底色融合。
+        """
+        color = self.ICON_COLORS[risk]
+        img = tk.PhotoImage(width=size, height=size)
+        center = (size - 1) / 2
+
+        def fill_rect(x1, y1, x2, y2, fill):
+            img.put(fill, to=(max(0, x1), max(0, y1), min(size, x2), min(size, y2)))
+
+        if risk == 'safe':
+            # 圆形底 + 白色对勾
+            radius = size / 2 - 1
+            for y in range(size):
+                for x in range(size):
+                    if (x - center) ** 2 + (y - center) ** 2 <= radius ** 2:
+                        img.put(color, (x, y))
+            self._draw_check(img, size)
+        else:
+            # 三角警告 + 白色感叹号
+            for y in range(size):
+                half = (y + 1) * (size / 2) / size
+                left = int(round(center - half))
+                right = int(round(center + half))
+                fill_rect(left, y, right + 1, y + 1, color)
+            fill_rect(size // 2 - 1, 4, size // 2 + 1, 10, '#ffffff')
+            fill_rect(size // 2 - 1, 11, size // 2 + 1, 13, '#ffffff')
+        return img
+
+    @staticmethod
+    def _draw_check(img, size):
+        """在圆形图标上画白色对勾（两段 2px 粗线）"""
+        for (x0, y0), (x1, y1) in (((4, 8), (7, 11)), ((7, 11), (12, 5))):
+            steps = max(abs(x1 - x0), abs(y1 - y0))
+            for i in range(steps + 1):
+                x = round(x0 + (x1 - x0) * i / steps)
+                y = round(y0 + (y1 - y0) * i / steps)
+                for dx in (0, 1):
+                    for dy in (0, 1):
+                        if 0 <= x + dx < size and 0 <= y + dy < size:
+                            img.put('#ffffff', (x + dx, y + dy))
 
 
 class StagingAreaDialog(tk.Toplevel):
