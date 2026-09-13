@@ -2182,17 +2182,23 @@ class EvidenceDialog:
         self.copy_cut_switch = CopyCutSwitch(self.switch_row)
         self.copy_cut_switch.pack(side=tk.LEFT)
 
-        # 量出这两行占用的高度，供隐藏时收缩窗口；初始无证据文件，直接隐藏
+        # 分别量出两行的高度，供按需隐藏时精确收缩窗口
         self.top.update_idletasks()
         full_height = self.top.winfo_reqheight()
-        for widget in self._file_rows_widgets():
+        for widget in self._existing_row_widgets():
             widget.grid_remove()
         self.top.update_idletasks()
-        self._file_rows_height = full_height - self.top.winfo_reqheight()
-        for widget in self._file_rows_widgets():
+        self._existing_row_height = full_height - self.top.winfo_reqheight()
+        for widget in self._existing_row_widgets():
             widget.grid()
-        self._file_rows_visible = True
-        self._set_file_rows_visible(False)
+        for widget in self._processing_row_widgets():
+            widget.grid_remove()
+        self.top.update_idletasks()
+        self._processing_row_height = full_height - self.top.winfo_reqheight()
+        for widget in self._processing_row_widgets():
+            widget.grid()
+        self._file_rows_state = None
+        self._update_file_rows()
 
         btn_frame = ttk.Frame(self.top)
         btn_frame.pack(fill=tk.X, padx=20, pady=10)
@@ -2238,17 +2244,23 @@ class EvidenceDialog:
                 self.existing_file_var.set(truncate_filename(original_name))
                 self._existing_evidence = evidence
                 self.view_file_button.pack(side=tk.LEFT, padx=5)
-                self._set_file_rows_visible(True)
             else:
                 self.existing_file_var.set('无文件')
                 self.view_file_button.pack_forget()
-                self._set_file_rows_visible(False)
+            self._update_file_rows()
             self._update_remove_button()
 
     def _file_rows_widgets(self):
         """「已有文件」「文件处理」两行的全部控件（标签 + 内容行）"""
-        return (self.existing_label, self.existing_row,
-                self.processing_label, self.switch_row)
+        return self._existing_row_widgets() + self._processing_row_widgets()
+
+    def _existing_row_widgets(self):
+        """「已有文件」行的控件"""
+        return (self.existing_label, self.existing_row)
+
+    def _processing_row_widgets(self):
+        """「文件处理」行的控件（复制/剪切开关）"""
+        return (self.processing_label, self.switch_row)
 
     def _has_attachment(self):
         """当前是否有可移除的文件：本次新选择的文件，或尚未移除的原有附件"""
@@ -2279,7 +2291,7 @@ class EvidenceDialog:
         """回到「无文件」显示：隐藏文件名、查看按钮与两行附属信息"""
         self.existing_file_var.set('无文件')
         self.view_file_button.pack_forget()
-        self._set_file_rows_visible(False)
+        self._update_file_rows()
 
     def _remove_file(self):
         """移除文件：先撤销本次新选择的文件（回退到原有附件），再点一次则移除原有附件
@@ -2294,7 +2306,7 @@ class EvidenceDialog:
                                  if evidence.file_metadata else evidence.file_path)
                 self.existing_file_var.set(truncate_filename(original_name))
                 self.view_file_button.pack(side=tk.LEFT, padx=5)
-                self._set_file_rows_visible(True)
+                self._update_file_rows()
             else:
                 self._clear_file_display()
         else:
@@ -2308,23 +2320,32 @@ class EvidenceDialog:
             self._clear_file_display()
         self._update_remove_button()
 
-    def _set_file_rows_visible(self, visible):
-        """是否显示「已有文件」「文件处理」两行：证据文件尚无内容时整行隐藏，窗口高度随之收缩
+    def _update_file_rows(self):
+        """按当前状态决定附件相关两行的显隐，并相应收缩窗口
+
+        - 「已有文件」：只要还有附件在用（原有附件，或本次新选择的文件）就显示
+        - 「文件处理」（复制/剪切）：只有本次确实要上传新文件时才显示，因为它只对新文件生效
 
         只在状态真变化时调整一次，并保持窗口不可缩放——不切换 resizable（切窗框样式会
         引起整窗重绘闪动），尺寸与居中位置合并为一次 geometry 调用。
         """
-        if visible == self._file_rows_visible:
+        state = (self._has_attachment(), bool(self.file_path_var.get().strip()))
+        if state == self._file_rows_state:
             return
-        self._file_rows_visible = visible
-        for widget in self._file_rows_widgets():
-            if visible:
-                widget.grid()
-            else:
-                widget.grid_remove()
+        self._file_rows_state = state
+        show_existing, show_processing = state
+        for widget in self._existing_row_widgets():
+            widget.grid() if show_existing else widget.grid_remove()
+        for widget in self._processing_row_widgets():
+            widget.grid() if show_processing else widget.grid_remove()
         self.top.update_idletasks()
-        height = self.DIALOG_HEIGHT if visible else self.DIALOG_HEIGHT - self._file_rows_height
-        self.top.geometry(centered_geometry(self.top, self.DIALOG_WIDTH, height))
+        hidden_height = 0
+        if not show_existing:
+            hidden_height += self._existing_row_height
+        if not show_processing:
+            hidden_height += self._processing_row_height
+        self.top.geometry(centered_geometry(
+            self.top, self.DIALOG_WIDTH, self.DIALOG_HEIGHT - hidden_height))
 
     def _select_file(self):
         # 编辑已有附件的证据：换文件会让原附件离开证据，先让用户选定处理方式
@@ -2360,7 +2381,7 @@ class EvidenceDialog:
         self.existing_file_var.set(truncate_filename(file_path))
         self.view_file_button.pack_forget()  # 新选择文件，尚未保存，无附件可查看
         self._file_removed = False           # 重新选择文件即撤销之前的移除请求
-        self._set_file_rows_visible(True)
+        self._update_file_rows()
         self._update_remove_button()
         # 文件对话框关闭后把焦点/层级还给证据面板，避免落到主界面
         self.top.focus_force()
