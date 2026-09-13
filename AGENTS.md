@@ -17,7 +17,7 @@
 
 - 单元测试：`python tests/test_core.py`（代码改动后必须全部通过）
 - 打包发布：参照 README「打包发布」章节，PyInstaller onedir 产物位于 `dist/RiskAlertIMS/Main/`，数据在 `Internal/`；升级只替换 Main，Internal 永不触碰。
-- 用户惯例：功能改动后需重新打包 exe 并 commit+push；未明确要求时先询问。
+- 用户惯例（2026-09-13 明确）：功能改动完成后一律重新打包 exe 并 commit+push，无需再询问确认；打包按 README 流程，提交信息用中文。
 
 ## 架构速览
 

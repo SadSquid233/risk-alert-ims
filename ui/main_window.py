@@ -12,7 +12,7 @@ from services.risk_calculator import infer_severity
 from utils.logger import get_logger
 from utils.industry_utils import get_industry_name, truncate_text
 from ui.settings_window import AppearanceSettingsDialog
-from ui.theme import theme_manager, center_window
+from ui.theme import theme_manager, center_window, centered_geometry
 from config.settings import (
     THREAT_LEVELS, SEVERITY_LEVELS, SEVERITY_AUTO, SEVERITY_AUTO_LABEL,
     ENTITY_TYPES, ENTITY_TYPE_HELP,
@@ -1886,11 +1886,15 @@ class EvidenceDialog:
         # 作为主窗口的瞬态子窗口：层级在主界面之上，避免被主窗口盖住
         self.top.transient(parent)
         center_window(self.top, self.DIALOG_WIDTH, self.DIALOG_HEIGHT)
+        # 先隐藏，待尺寸与布局确定后统一显示，避免开窗时尺寸变化造成闪动
+        self.top.withdraw()
 
         self._create_widgets()
 
         if mode == 'edit' and evidence_id:
             self._load_evidence_data()
+
+        self.top.deiconify()
 
     def _create_widgets(self):
         form_frame = ttk.Frame(self.top)
@@ -2034,7 +2038,8 @@ class EvidenceDialog:
     def _set_file_rows_visible(self, visible):
         """是否显示「已有文件」「文件处理」两行：证据文件尚无内容时整行隐藏，窗口高度随之收缩
 
-        仅在状态变化时调整窗口尺寸，避免窗口反复抖动。
+        只在状态真变化时调整一次，并保持窗口不可缩放——不切换 resizable（切窗框样式会
+        引起整窗重绘闪动），尺寸与居中位置合并为一次 geometry 调用。
         """
         if visible == self._file_rows_visible:
             return
@@ -2046,11 +2051,7 @@ class EvidenceDialog:
                 widget.grid_remove()
         self.top.update_idletasks()
         height = self.DIALOG_HEIGHT if visible else self.DIALOG_HEIGHT - self._file_rows_height
-        # 窗口不可拖动缩放，需临时解锁才能程序化改变高度
-        self.top.resizable(True, True)
-        self.top.geometry(f'{self.DIALOG_WIDTH}x{height}')
-        self.top.resizable(False, False)
-        center_window(self.top, self.DIALOG_WIDTH, height)
+        self.top.geometry(centered_geometry(self.top, self.DIALOG_WIDTH, height))
 
     def _select_file(self):
         from tkinter import filedialog

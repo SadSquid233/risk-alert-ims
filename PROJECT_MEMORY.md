@@ -57,6 +57,13 @@
 
 - 经验（2026-08-30）：左栏锁定宽度时不能按内容自然宽度（约 398px）硬编码，原 PanedWindow 布局按请求尺寸分配的实际默认宽度约 536px；正确做法是先按原布局权重完成一次真实布局，再记录实际宽度并强制保持（`_locked_left_width` + `<Configure>` 里 `sashpos` 复位）。
 
+### 弹窗改尺寸会闪动：不要切换 resizable
+
+- 事件（2026-09-13）：添加证据面板按需隐藏「已有文件」「文件处理」两行后，选文件时弹窗需要变高，当时用了「`resizable(True)` → `geometry()` → `resizable(False)`」的写法，用户反馈每次选文件都像「销毁旧面板、重建新面板」一样闪动。
+- 根因：`resizable(True)` 会打开窗口边框样式 `WS_THICKFRAME`（实测 `GetWindowLongW(GWL_STYLE)` 由 False 变 True），再关掉即样式反复变化，触发整窗含非客户区重绘，观感等同窗口被重建。
+- 教训：`geometry()` 在 `resizable(False, False)` 下**同样生效**，改尺寸无需临时解锁；尺寸与居中位置要合并成一次 `geometry` 调用（`ui/theme.py` 的 `centered_geometry()`），避免「先改尺寸、再移动」两次重绘。
+- 附带：`update_idletasks()` 会把 Toplevel 映射上屏，构造期间若要测量尺寸，应先 `withdraw()`，等布局与尺寸确定后再 `deiconify()`（本项目登录/主窗口同款做法），否则开窗瞬间也会闪一下。
+
 ## 测试约定
 
 - `tests/test_core.py` 通过 monkeypatch `config.settings` 的 DATABASE_PATH / FILE_STORAGE_PATH / ACCOUNTS_DB_PATH / DATA_DIR / STORAGE_DIR / 配置路径隔离到临时文件；代码改动后必须全量跑通（当前 25 项用例）。

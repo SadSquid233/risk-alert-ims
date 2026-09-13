@@ -325,6 +325,24 @@ class ThemeManager:
 theme_manager = ThemeManager()
 
 
+def _center_offset(win, width, height):
+    """窗口居中时左上角相对屏幕的坐标"""
+    screen_w = win.winfo_screenwidth()
+    screen_h = win.winfo_screenheight()
+    x = max(0, (screen_w - width) // 2)
+    y = max(0, (screen_h - height) // 2)
+    return x, y
+
+
+def centered_geometry(win, width, height):
+    """返回「指定尺寸 + 屏幕居中」的 geometry 字符串。
+
+    尺寸与位置一次设置到位，避免先改尺寸再移动造成的两次重绘（窗口闪动）。
+    """
+    x, y = _center_offset(win, width, height)
+    return f'{width}x{height}+{x}+{y}'
+
+
 def center_window(win, width=None, height=None):
     """使窗口中心始终位于屏幕正中央。
 
@@ -334,9 +352,5 @@ def center_window(win, width=None, height=None):
         win.update_idletasks()
     width = width if width is not None else win.winfo_width()
     height = height if height is not None else win.winfo_height()
-    screen_w = win.winfo_screenwidth()
-    screen_h = win.winfo_screenheight()
-    x = max(0, (screen_w - width) // 2)
-    y = max(0, (screen_h - height) // 2)
+    x, y = _center_offset(win, width, height)
     win.geometry(f'+{x}+{y}')
-
