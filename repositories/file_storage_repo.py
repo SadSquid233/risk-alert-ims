@@ -83,24 +83,36 @@ class FileStorageRepository:
 
         仅在确认该文件不再被任何证据引用时调用（文件以内容哈希命名，可能被共用）。
         """
+        return self._move_out(entity_id, filename, original_filename, settings.RECYCLE_BIN_DIR)
+
+    def move_to_staging(self, entity_id, filename, original_filename=None):
+        """把证据文件移入暂存区（可随时取回），返回暂存区中的完整路径"""
+        return self._move_out(entity_id, filename, original_filename, settings.STAGING_DIR)
+
+    def _move_out(self, entity_id, filename, original_filename, target_dir):
+        """把证据目录中的文件移到回收站/暂存区，按「原文件名_时间戳」命名避免重名"""
         source = self.get_file(entity_id, filename)
         if not source:
             return None
 
         stem, ext = os.path.splitext(original_filename or filename)
         stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
-        recycle_dir = settings.RECYCLE_BIN_DIR
-        os.makedirs(recycle_dir, exist_ok=True)
-        target = self._unique_path(os.path.join(recycle_dir, f'{stem}_{stamp}{ext}'))
+        os.makedirs(target_dir, exist_ok=True)
+        target = self._unique_path(os.path.join(target_dir, f'{stem}_{stamp}{ext}'))
         shutil.move(source, target)
         return target
 
-    def restore_from_recycle(self, entity_id, filename, recycle_path):
-        """把回收站中的证据文件还原回证据目录（写库失败时回滚用）"""
+    def restore_file(self, entity_id, filename, moved_path):
+        """把回收站/暂存区中的文件还原回证据目录（写库失败时回滚用）"""
         entity_dir = self._get_entity_dir(entity_id)
         if not os.path.exists(entity_dir):
             os.makedirs(entity_dir)
-        shutil.move(recycle_path, os.path.join(entity_dir, filename))
+        shutil.move(moved_path, os.path.join(entity_dir, filename))
+
+    def purge_file(self, path):
+        """彻底删除文件（硬删除在写库成功后才执行，保证写库失败仍可还原）"""
+        if path and os.path.exists(path):
+            os.remove(path)
 
     def rollback_saved_file(self, saved_path, source_path, cut):
         """写库失败时回滚本次文件操作：复制删除副本，剪切把文件移回原位置"""

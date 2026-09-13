@@ -16,7 +16,8 @@ from ui.theme import theme_manager, center_window, centered_geometry
 from config.settings import (
     THREAT_LEVELS, SEVERITY_LEVELS, SEVERITY_AUTO, SEVERITY_AUTO_LABEL,
     ENTITY_TYPES, ENTITY_TYPE_HELP,
-    EVIDENCE_STATUS, INDUSTRIES, USER_ROLES, DATABASE_PATH
+    EVIDENCE_STATUS, INDUSTRIES, USER_ROLES, DATABASE_PATH,
+    FILE_REMOVE_SOFT, FILE_REMOVE_HARD, FILE_REMOVE_STAGING
 )
 
 logger = get_logger()
@@ -1866,6 +1867,65 @@ class CopyCutSwitch(tk.Canvas):
         return self._copy
 
 
+class RemoveFileDialog(tk.Toplevel):
+    """移除已有附件：二次确认并选择处理方式（软删除 / 硬删除 / 移入暂存区）"""
+
+    WIDTH = 520
+    HEIGHT = 320
+
+    OPTIONS = (
+        (FILE_REMOVE_SOFT, '软删除', '仅解除与证据的关联，文件保留在证据目录'),
+        (FILE_REMOVE_HARD, '硬删除', '从磁盘彻底删除文件，不可恢复'),
+        (FILE_REMOVE_STAGING, '移入暂存区', '移动到暂存区文件夹，可随时取回'),
+    )
+
+    def __init__(self, parent, filename, shared_count=0):
+        super().__init__(parent)
+        self.result = None
+        self.mode_var = tk.StringVar(value=FILE_REMOVE_SOFT)
+
+        self.title('移除证据文件')
+        self.geometry(f'{self.WIDTH}x{self.HEIGHT}')
+        self.resizable(False, False)
+        center_window(self, self.WIDTH, self.HEIGHT)
+        self.transient(parent)
+
+        ttk.Label(self, text='该证据已有附件：', font=('', 11, 'bold')).pack(
+            anchor='w', padx=20, pady=(14, 2))
+        ttk.Label(self, text=truncate_filename(filename, 48)).pack(anchor='w', padx=20)
+        ttk.Label(self, text='请选择移除方式（保存时生效）：').pack(
+            anchor='w', padx=20, pady=(12, 4))
+
+        for value, label, desc in self.OPTIONS:
+            state = 'normal'
+            if shared_count > 0 and value != FILE_REMOVE_SOFT:
+                state = 'disabled'
+            ttk.Radiobutton(self, text=f'{label}：{desc}', value=value,
+                            variable=self.mode_var, state=state).pack(
+                anchor='w', padx=30, pady=3)
+
+        if shared_count > 0:
+            ttk.Label(self, text=f'⚠ 该附件仍被其它 {shared_count} 条证据引用，只能软删除',
+                      foreground='#b00020').pack(anchor='w', padx=30, pady=(6, 0))
+
+        btn_frame = ttk.Frame(self)
+        btn_frame.pack(side=tk.BOTTOM, pady=14)
+        ttk.Button(btn_frame, text='确定', command=self._confirm).pack(side=tk.RIGHT, padx=5)
+        ttk.Button(btn_frame, text='取消', command=self.destroy).pack(side=tk.RIGHT, padx=5)
+
+        self.grab_set()
+
+    def _confirm(self):
+        self.result = self.mode_var.get()
+        self.destroy()
+
+    @classmethod
+    def ask(cls, parent, filename, shared_count=0):
+        dialog = cls(parent, filename, shared_count)
+        parent.wait_window(dialog)
+        return dialog.result
+
+
 class EvidenceDialog:
     DIALOG_WIDTH = 500
     DIALOG_HEIGHT = 580
@@ -1880,6 +1940,7 @@ class EvidenceDialog:
         self.is_admin = getattr(main_window, 'user', None) and main_window.user.role == 'admin'
         self._existing_evidence = None   # 编辑模式：该证据原有的附件
         self._file_removed = False       # 是否已请求移除附件（保存时生效）
+        self._file_remove_mode = FILE_REMOVE_SOFT  # 移除方式：软删除/硬删除/移入暂存区
 
         self.top = tk.Toplevel(parent)
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
@@ -2048,6 +2109,20 @@ class EvidenceDialog:
         evidence = self._existing_evidence
         return bool(not self._file_removed and evidence and evidence.file_path)
 
+    def _has_existing_attachment(self):
+        """编辑的证据是否还挂着磁盘上确实存在的原附件"""
+        evidence = self._existing_evidence
+        return bool(self.mode == 'edit' and not self._file_removed
+                    and evidence and evidence.file_path)
+
+    def _existing_file_name(self):
+        """原附件的原始文件名（用于提示文案）"""
+        evidence = self._existing_evidence
+        if not evidence or not evidence.file_path:
+            return ''
+        return (evidence.file_metadata.get('original_filename', evidence.file_path)
+                if evidence.file_metadata else evidence.file_path)
+
     def _update_remove_button(self):
         """「移除文件」仅在确有文件时才可用"""
         self.remove_file_button.config(state='normal' if self._has_attachment() else 'disabled')
@@ -2061,7 +2136,7 @@ class EvidenceDialog:
     def _remove_file(self):
         """移除文件：先撤销本次新选择的文件（回退到原有附件），再点一次则移除原有附件
 
-        移除在保存时才生效：仅解除证据与文件的关联，磁盘上的证据文件保留。
+        新选择的文件只是改指向，随时可撤销；原有附件已在磁盘上，移除需二次确认并选择处理方式。
         """
         if self.file_path_var.get().strip():
             self.file_path_var.set('')
@@ -2075,6 +2150,14 @@ class EvidenceDialog:
             else:
                 self._clear_file_display()
         else:
+            # 移除磁盘上的原附件：二次确认并选择处理方式
+            if self._has_existing_attachment():
+                mode = RemoveFileDialog.ask(
+                    self.top, self._existing_file_name(),
+                    self.evidence_service.count_file_references(self._existing_evidence))
+                if not mode:
+                    return
+                self._file_remove_mode = mode
             self._file_removed = True
             self._clear_file_display()
         self._update_remove_button()
@@ -2098,6 +2181,15 @@ class EvidenceDialog:
         self.top.geometry(centered_geometry(self.top, self.DIALOG_WIDTH, height))
 
     def _select_file(self):
+        # 编辑已有附件的证据：换文件会影响磁盘上的原附件，先二次确认
+        if self._has_existing_attachment():
+            if not messagebox.askyesno(
+                    '确认更换附件',
+                    '该证据已有附件：\n{}\n\n'
+                    '继续选择新文件后，保存时原附件将被移入回收站（可恢复）。\n是否继续？'.format(
+                        truncate_filename(self._existing_file_name(), 40)),
+                    parent=self.top):
+                return
         from tkinter import filedialog
         file_path = filedialog.askopenfilename(
             parent=self.top,
@@ -2186,7 +2278,7 @@ class EvidenceDialog:
                     'description': description,
                     'file_path': file_path,
                     'cut': not self.copy_cut_switch.is_copy(),
-                    'remove_file': self._file_removed,
+                    'remove_mode': self._file_remove_mode if self._file_removed else None,
                 }
                 # 评分字段始终更新（0表示清除评分，保存为None）
                 update_data['legal_score'] = legal_score

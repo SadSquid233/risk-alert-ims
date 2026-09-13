@@ -11,6 +11,7 @@ storage/
 data/database_config.json
 data/theme_config.json
 data/recycle_bin/
+data/staging/
 .idea/
 .vscode/
 *.log

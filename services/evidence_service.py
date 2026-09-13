@@ -1,4 +1,5 @@
 import os
+from config.settings import FILE_REMOVE_HARD, FILE_REMOVE_SOFT, FILE_REMOVE_STAGING
 from models.evidence import Evidence
 from repositories.database_repo import DatabaseRepository
 from repositories.file_storage_repo import FileStorageRepository
@@ -63,7 +64,11 @@ class EvidenceService:
     def get_evidences_by_entity(self, entity_id):
         return self.db_repo.get_evidences_by_entity_id(entity_id)
 
-    def update_evidence(self, evidence_id, remove_file=False, **kwargs):
+    def update_evidence(self, evidence_id, remove_mode=None, **kwargs):
+        """更新证据；remove_mode 指定移除附件的方式（None 表示不移除）
+
+        soft：仅解除关联，文件留在证据目录；hard：彻底删除；staging：移入暂存区。
+        """
         evidence = self.db_repo.get_evidence_by_id(evidence_id)
         if not evidence:
             return None, '证据不存在'
@@ -84,11 +89,12 @@ class EvidenceService:
             evidence.description = kwargs['description']
         if 'status' in kwargs:
             evidence.status = kwargs['status']
-        # 文件操作与写库同样要「全成功或全回滚」：先保存新文件，旧副本进回收站，最后写库
+        # 文件操作与写库同样要「全成功或全回滚」：先动文件，最后写库，失败按需还原
         cut = kwargs.get('cut', False)
         source_file = None
         saved_file = None
-        retired_file = None
+        moved_file = None
+        purge_after_save = None
         try:
             if 'file_path' in kwargs:
                 new_file_path = kwargs['file_path']
@@ -99,37 +105,71 @@ class EvidenceService:
                         cut=cut)
                     # 旧副本不再被任何证据引用时移入程序内回收站（可恢复），仍被引用则原地保留
                     if evidence.file_path and evidence.file_path != saved_file['filename']:
-                        retired_file = self._retire_file(evidence)
+                        moved_file = self._retire_file(evidence)
                     evidence.file_path = saved_file['filename']
                     evidence.file_metadata = {
                         'original_filename': saved_file['original_filename'],
                         'size': saved_file['size'],
                         'hash': saved_file['hash']
                     }
-                elif remove_file:
-                    # 移除附件：只解除证据与文件的关联，磁盘上的证据文件保留
-                    # （文件以内容哈希命名，可能被同实体下其它证据共用）
+                elif remove_mode:
+                    moved_file, purge_after_save = self._detach_file(evidence, remove_mode)
                     evidence.file_path = None
                     evidence.file_metadata = {}
 
             self.db_repo.update_evidence(evidence)
         except Exception as e:
-            note = self._rollback_file_write(evidence.entity_id, saved_file, source_file, cut, retired_file)
+            note = self._rollback_file_write(evidence.entity_id, saved_file, source_file, cut, moved_file)
             raise EvidenceSaveError(f'{e}{note}') from e
 
-        if 'status' in kwargs:
-            evidence.status = kwargs['status']
+        if purge_after_save:
+            # 硬删除：写库成功后才真正从磁盘抹掉（写库失败时文件还在回收站里可还原）
+            try:
+                self.file_repo.purge_file(purge_after_save)
+            except Exception as e:
+                logger.error('证据文件彻底删除失败，仍留在回收站：%s', e)
 
         self.entity_service.refresh_threat_level(evidence.entity_id)
 
         return evidence, '更新成功'
 
+    def count_file_references(self, evidence):
+        """该证据的附件还被多少条其它记录（含待定区备份）引用"""
+        if not evidence or not evidence.file_path:
+            return 0
+        return self.db_repo.count_file_references(
+            evidence.entity_id, evidence.file_path, evidence.id)
+
+    def _detach_file(self, evidence, mode):
+        """按用户选择处理被移除的附件，返回 (移走的文件供回滚, 写库成功后要彻底删除的路径)"""
+        filename = evidence.file_path
+        if not filename or mode == FILE_REMOVE_SOFT:
+            # 软删除：只解除关联，文件原样留在证据目录
+            return None, None
+
+        # 文件以内容哈希命名，可能被同实体下其它证据共用：共用时不允许删除或搬走
+        if self.count_file_references(evidence) > 0:
+            raise EvidenceSaveError('该附件仍被其它证据引用，无法删除或移动，请选择「软删除」')
+
+        original_name = (evidence.file_metadata or {}).get('original_filename')
+        if mode == FILE_REMOVE_HARD:
+            recycle_path = self.file_repo.move_to_recycle(
+                evidence.entity_id, filename, original_name)
+            return (recycle_path, filename), recycle_path
+
+        if mode == FILE_REMOVE_STAGING:
+            staging_path = self.file_repo.move_to_staging(
+                evidence.entity_id, filename, original_name)
+            return (staging_path, filename), None
+
+        raise EvidenceSaveError(f'未知的附件移除方式：{mode}')
+
     def _retire_file(self, evidence):
-        """把证据的旧副本移入程序内回收站，返回 (回收站路径, 原文件名)
+        """把证据的旧副本移入程序内回收站，返回 (回收站路径, 原文件名) 供回滚
 
         旧副本仍被其它证据（含待定区备份）引用时原地保留，返回 None。
         """
-        if self.db_repo.count_file_references(evidence.entity_id, evidence.file_path, evidence.id) > 0:
+        if self.count_file_references(evidence) > 0:
             return None
         original_name = (evidence.file_metadata or {}).get('original_filename')
         recycle_path = self.file_repo.move_to_recycle(
@@ -138,17 +178,17 @@ class EvidenceService:
             return None
         return recycle_path, evidence.file_path
 
-    def _rollback_file_write(self, entity_id, saved_file, source_file, cut, retired_file):
+    def _rollback_file_write(self, entity_id, saved_file, source_file, cut, moved_file):
         """写库失败时回滚本次文件操作，返回追加到错误信息后的说明"""
         notes = []
-        if retired_file:
-            recycle_path, filename = retired_file
+        if moved_file:
+            moved_path, filename = moved_file
             try:
-                self.file_repo.restore_from_recycle(entity_id, filename, recycle_path)
-                notes.append('旧副本已从回收站还原')
+                self.file_repo.restore_file(entity_id, filename, moved_path)
+                notes.append('原附件已还原回证据目录')
             except Exception as e:
-                logger.error('证据旧副本还原失败：%s', e)
-                notes.append(f'旧副本需手动从回收站恢复：{recycle_path}')
+                logger.error('证据附件还原失败：%s', e)
+                notes.append(f'原附件需手动取回：{moved_path}')
         if saved_file:
             try:
                 self.file_repo.rollback_saved_file(saved_file['path'], source_file, cut)

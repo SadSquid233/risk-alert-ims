@@ -40,7 +40,8 @@ class TestCore:
 
         from config.settings import (
             DATABASE_PATH, FILE_STORAGE_PATH, ACCOUNTS_DB_PATH,
-            DATA_DIR, STORAGE_DIR, DATABASE_CONFIG_PATH, RECYCLE_BIN_DIR
+            DATA_DIR, STORAGE_DIR, DATABASE_CONFIG_PATH, RECYCLE_BIN_DIR,
+            STAGING_DIR
         )
         self.original_db_path = DATABASE_PATH
         self.original_storage_path = FILE_STORAGE_PATH
@@ -49,6 +50,7 @@ class TestCore:
         self.original_storage_dir = STORAGE_DIR
         self.original_db_config_path = DATABASE_CONFIG_PATH
         self.original_recycle_bin_dir = RECYCLE_BIN_DIR
+        self.original_staging_dir = STAGING_DIR
 
         import config.settings
         config.settings.DATABASE_PATH = self.test_db_path
@@ -58,6 +60,7 @@ class TestCore:
         config.settings.STORAGE_DIR = self.test_storage_path
         config.settings.DATABASE_CONFIG_PATH = os.path.join(self.test_data_dir, 'database_config.json')
         config.settings.RECYCLE_BIN_DIR = os.path.join(self.test_data_dir, 'recycle_bin')
+        config.settings.STAGING_DIR = os.path.join(self.test_data_dir, 'staging')
 
     def cleanup_test_environment(self):
         import config.settings
@@ -68,6 +71,7 @@ class TestCore:
         config.settings.STORAGE_DIR = self.original_storage_dir
         config.settings.DATABASE_CONFIG_PATH = self.original_db_config_path
         config.settings.RECYCLE_BIN_DIR = self.original_recycle_bin_dir
+        config.settings.STAGING_DIR = self.original_staging_dir
 
         if os.path.exists(self.test_db_path):
             os.remove(self.test_db_path)
@@ -238,12 +242,12 @@ class TestCore:
             self.log_result('附件上传测试', True, f'附件已保存：{evidence.file_path}')
 
             updated, _ = self.evidence_service.update_evidence(
-                evidence.id, file_path=None, remove_file=True)
+                evidence.id, file_path=None, remove_mode='soft')
             assert updated.file_path is None, '附件关联未解除'
             assert not updated.file_metadata, '附件元数据未清空'
             assert self.evidence_service.get_evidence(evidence.id).file_path is None, '重新读取后附件仍在'
             assert os.path.exists(stored_path), '磁盘上的证据文件不应被删除'
-            self.log_result('移除附件测试', True, '关联已解除，磁盘文件保留')
+            self.log_result('移除附件测试（软删除）', True, '关联已解除，磁盘文件保留')
 
             re_added, _ = self.evidence_service.update_evidence(
                 evidence.id, file_path=source_file, cut=False)
@@ -335,6 +339,73 @@ class TestCore:
             self.log_result('附件回收站与回滚测试', False, str(e))
         except Exception as e:
             self.log_result('附件回收站与回滚测试', False, f'异常: {str(e)}')
+
+    def test_evidence_file_remove_modes(self):
+        """移除附件的三种方式：软删除 / 硬删除（写库后才抹掉）/ 移入暂存区，以及共用保护"""
+        from services.evidence_service import EvidenceSaveError
+        import config.settings as settings
+        try:
+            entity = self.entity_service.create_entity(
+                nickname='移除方式测试实体', entity_type='individual', scope='测试')
+            source_dir = tempfile.mkdtemp()
+            entity_dir = os.path.join(self.evidence_service.file_repo.storage_path, entity.id)
+
+            def source(name, text):
+                path = os.path.join(source_dir, name)
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(text)
+                return path
+
+            def make(path):
+                return self.evidence_service.create_evidence(
+                    entity_id=entity.id, source='来源', description='移除方式测试',
+                    severity='moderate', legal_score=5, moral_score=5, file_path=path)
+
+            # 硬删除：保存成功后文件从磁盘彻底消失，回收站不留副本
+            hard = make(source('硬删除.txt', '硬删除内容'))
+            hard_blob = self.evidence_service.file_repo.get_file(entity.id, hard.file_path)
+            self.evidence_service.update_evidence(hard.id, file_path=None, remove_mode='hard')
+            assert not os.path.exists(hard_blob), '硬删除后文件仍在证据目录'
+            recycled = os.listdir(settings.RECYCLE_BIN_DIR) if os.path.exists(settings.RECYCLE_BIN_DIR) else []
+            assert not any('硬删除' in name for name in recycled), f'硬删除不应在回收站留副本：{recycled}'
+            self.log_result('移除附件-硬删除', True, '文件已彻底删除，回收站无残留')
+
+            # 移入暂存区：文件出现在暂存区，证据目录不再有
+            staged = make(source('暂存.txt', '暂存内容'))
+            staged_blob = self.evidence_service.file_repo.get_file(entity.id, staged.file_path)
+            self.evidence_service.update_evidence(staged.id, file_path=None, remove_mode='staging')
+            staged_files = os.listdir(settings.STAGING_DIR) if os.path.exists(settings.STAGING_DIR) else []
+            assert not os.path.exists(staged_blob), '移入暂存区后文件仍在证据目录'
+            assert any('暂存' in name for name in staged_files), f'文件未进入暂存区：{staged_files}'
+            self.log_result('移除附件-移入暂存区', True, f'暂存区：{staged_files}')
+
+            # 共用保护：仍被其它证据引用时，硬删除/暂存区被拒绝，文件保持不动
+            shared_src = source('共用.txt', '共用内容')
+            first = make(shared_src)
+            second = make(shared_src)
+            shared_blob = self.evidence_service.file_repo.get_file(entity.id, first.file_path)
+            assert self.evidence_service.count_file_references(first) == 1, '引用计数不正确'
+            for mode in ('hard', 'staging'):
+                try:
+                    self.evidence_service.update_evidence(first.id, file_path=None, remove_mode=mode)
+                    assert False, f'{mode} 应被拒绝'
+                except EvidenceSaveError:
+                    pass
+                assert os.path.exists(shared_blob), f'{mode} 被拒绝后文件不应变化'
+                assert self.evidence_service.get_evidence(first.id).file_path, '被拒绝后不应解除关联'
+            self.log_result('共用附件保护', True, '硬删除/暂存区被拒绝，文件与关联均未变化')
+
+            # 软删除后重新选择文件仍可用（移除后重选不受影响）
+            again, _ = self.evidence_service.update_evidence(
+                second.id, file_path=None, remove_mode='soft')
+            assert again.file_path is None
+            assert os.path.exists(shared_blob), '软删除不应动文件'
+            assert os.path.exists(entity_dir)
+            self.log_result('移除附件-软删除保护文件', True, '关联解除且文件留在证据目录')
+        except AssertionError as e:
+            self.log_result('附件移除方式测试', False, str(e))
+        except Exception as e:
+            self.log_result('附件移除方式测试', False, f'异常: {str(e)}')
 
     def test_risk_calculation(self):
         try:
@@ -508,6 +579,7 @@ class TestCore:
         self.test_evidence_management()
         self.test_evidence_file_removal()
         self.test_evidence_file_recycle_and_rollback()
+        self.test_evidence_file_remove_modes()
         self.test_rename_database()
         self.test_risk_calculation()
         self.test_auto_severity()
