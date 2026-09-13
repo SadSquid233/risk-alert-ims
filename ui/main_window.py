@@ -1878,6 +1878,8 @@ class EvidenceDialog:
         self.evidence_id = evidence_id
         self.evidence_service = EvidenceService()
         self.is_admin = getattr(main_window, 'user', None) and main_window.user.role == 'admin'
+        self._existing_evidence = None   # 编辑模式：该证据原有的附件
+        self._file_removed = False       # 是否已请求移除附件（保存时生效）
 
         self.top = tk.Toplevel(parent)
         self.top.title('添加证据' if mode == 'create' else '编辑证据')
@@ -1947,6 +1949,9 @@ class EvidenceDialog:
 
         self.file_path_var = tk.StringVar()
         ttk.Button(file_frame, text='选择文件', command=self._select_file).pack(side=tk.LEFT, padx=5)
+        self.remove_file_button = ttk.Button(file_frame, text='移除文件',
+                                             command=self._remove_file, state='disabled')
+        self.remove_file_button.pack(side=tk.LEFT, padx=5)
 
         # 已有文件：显示所选择文件或已有附件文件名；仅在证据文件有内容时才显示该行
         self.existing_label = tk.Label(form_frame, text='已有文件：', width=15, anchor='w')
@@ -2029,11 +2034,50 @@ class EvidenceDialog:
                 self.existing_file_var.set('无文件')
                 self.view_file_button.pack_forget()
                 self._set_file_rows_visible(False)
+            self._update_remove_button()
 
     def _file_rows_widgets(self):
         """「已有文件」「文件处理」两行的全部控件（标签 + 内容行）"""
         return (self.existing_label, self.existing_row,
                 self.processing_label, self.switch_row)
+
+    def _has_attachment(self):
+        """当前是否有可移除的文件：本次新选择的文件，或尚未移除的原有附件"""
+        if self.file_path_var.get().strip():
+            return True
+        evidence = self._existing_evidence
+        return bool(not self._file_removed and evidence and evidence.file_path)
+
+    def _update_remove_button(self):
+        """「移除文件」仅在确有文件时才可用"""
+        self.remove_file_button.config(state='normal' if self._has_attachment() else 'disabled')
+
+    def _clear_file_display(self):
+        """回到「无文件」显示：隐藏文件名、查看按钮与两行附属信息"""
+        self.existing_file_var.set('无文件')
+        self.view_file_button.pack_forget()
+        self._set_file_rows_visible(False)
+
+    def _remove_file(self):
+        """移除文件：先撤销本次新选择的文件（回退到原有附件），再点一次则移除原有附件
+
+        移除在保存时才生效：仅解除证据与文件的关联，磁盘上的证据文件保留。
+        """
+        if self.file_path_var.get().strip():
+            self.file_path_var.set('')
+            evidence = self._existing_evidence
+            if evidence and evidence.file_path and not self._file_removed:
+                original_name = (evidence.file_metadata.get('original_filename', evidence.file_path)
+                                 if evidence.file_metadata else evidence.file_path)
+                self.existing_file_var.set(truncate_filename(original_name))
+                self.view_file_button.pack(side=tk.LEFT, padx=5)
+                self._set_file_rows_visible(True)
+            else:
+                self._clear_file_display()
+        else:
+            self._file_removed = True
+            self._clear_file_display()
+        self._update_remove_button()
 
     def _set_file_rows_visible(self, visible):
         """是否显示「已有文件」「文件处理」两行：证据文件尚无内容时整行隐藏，窗口高度随之收缩
@@ -2070,7 +2114,9 @@ class EvidenceDialog:
             self.file_path_var.set(file_path)
             self.existing_file_var.set(truncate_filename(file_path))
             self.view_file_button.pack_forget()  # 新选择文件，尚未保存，无附件可查看
+            self._file_removed = False           # 重新选择文件即撤销之前的移除请求
             self._set_file_rows_visible(True)
+            self._update_remove_button()
             # 文件对话框关闭后把焦点/层级还给证据面板，避免落到主界面
             self.top.focus_force()
             self.top.lift()
@@ -2140,6 +2186,7 @@ class EvidenceDialog:
                     'description': description,
                     'file_path': file_path,
                     'cut': not self.copy_cut_switch.is_copy(),
+                    'remove_file': self._file_removed,
                 }
                 # 评分字段始终更新（0表示清除评分，保存为None）
                 update_data['legal_score'] = legal_score

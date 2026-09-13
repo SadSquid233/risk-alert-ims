@@ -48,7 +48,7 @@ class EvidenceService:
     def get_evidences_by_entity(self, entity_id):
         return self.db_repo.get_evidences_by_entity_id(entity_id)
 
-    def update_evidence(self, evidence_id, **kwargs):
+    def update_evidence(self, evidence_id, remove_file=False, **kwargs):
         evidence = self.db_repo.get_evidence_by_id(evidence_id)
         if not evidence:
             return None, '证据不存在'
@@ -85,6 +85,11 @@ class EvidenceService:
                     'size': file_metadata['size'],
                     'hash': file_metadata['hash']
                 }
+            elif remove_file:
+                # 移除附件：只解除证据与文件的关联，磁盘上的证据文件保留
+                # （文件以内容哈希命名，可能被同实体下其它证据共用）
+                evidence.file_path = None
+                evidence.file_metadata = {}
 
         if 'status' in kwargs:
             evidence.status = kwargs['status']

@@ -208,7 +208,52 @@ class TestCore:
             self.log_result('证据管理测试', False, str(e))
         except Exception as e:
             self.log_result('证据管理测试', False, f'异常: {str(e)}')
-    
+
+    def test_evidence_file_removal(self):
+        """移除附件：解除证据与文件的关联，磁盘上的证据文件保留（可再重新关联）"""
+        try:
+            entity = self.entity_service.create_entity(
+                nickname='附件测试实体',
+                entity_type='individual',
+                scope='测试'
+            )
+
+            source_dir = tempfile.mkdtemp()
+            source_file = os.path.join(source_dir, '证据源文件.txt')
+            with open(source_file, 'w', encoding='utf-8') as f:
+                f.write('测试附件内容')
+
+            evidence = self.evidence_service.create_evidence(
+                entity_id=entity.id,
+                source='测试来源',
+                description='附件测试',
+                severity='moderate',
+                legal_score=5,
+                moral_score=5,
+                file_path=source_file
+            )
+            assert evidence.file_path, '附件未保存'
+            stored_path = self.evidence_service.file_repo.get_file(entity.id, evidence.file_path)
+            assert stored_path and os.path.exists(stored_path), '证据文件未落盘'
+            self.log_result('附件上传测试', True, f'附件已保存：{evidence.file_path}')
+
+            updated, _ = self.evidence_service.update_evidence(
+                evidence.id, file_path=None, remove_file=True)
+            assert updated.file_path is None, '附件关联未解除'
+            assert not updated.file_metadata, '附件元数据未清空'
+            assert self.evidence_service.get_evidence(evidence.id).file_path is None, '重新读取后附件仍在'
+            assert os.path.exists(stored_path), '磁盘上的证据文件不应被删除'
+            self.log_result('移除附件测试', True, '关联已解除，磁盘文件保留')
+
+            re_added, _ = self.evidence_service.update_evidence(
+                evidence.id, file_path=source_file, cut=False)
+            assert re_added.file_path, '移除后重新添加附件失败'
+            self.log_result('移除后重选附件测试', True, f'可再次关联：{re_added.file_path}')
+        except AssertionError as e:
+            self.log_result('附件移除测试', False, str(e))
+        except Exception as e:
+            self.log_result('附件移除测试', False, f'异常: {str(e)}')
+
     def test_risk_calculation(self):
         try:
             evidence1 = Evidence(
@@ -379,6 +424,7 @@ class TestCore:
         self.test_user_register()
         self.test_entity_management()
         self.test_evidence_management()
+        self.test_evidence_file_removal()
         self.test_rename_database()
         self.test_risk_calculation()
         self.test_auto_severity()
