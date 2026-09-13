@@ -254,6 +254,88 @@ class TestCore:
         except Exception as e:
             self.log_result('附件移除测试', False, f'异常: {str(e)}')
 
+    def test_evidence_file_recycle_and_rollback(self):
+        """附件替换：旧副本进程序内回收站；写库失败：文件操作回滚"""
+        from services.evidence_service import EvidenceSaveError
+        import config.settings as settings
+        try:
+            entity = self.entity_service.create_entity(
+                nickname='回滚测试实体', entity_type='individual', scope='测试')
+            source_dir = tempfile.mkdtemp()
+            file_a = os.path.join(source_dir, '附件A.txt')
+            file_b = os.path.join(source_dir, '附件B.txt')
+            for path, text in ((file_a, '附件A内容'), (file_b, '附件B内容')):
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(text)
+
+            entity_dir = os.path.join(self.evidence_service.file_repo.storage_path, entity.id)
+            os.makedirs(settings.RECYCLE_BIN_DIR, exist_ok=True)
+
+            def make_evidence(source_path):
+                return self.evidence_service.create_evidence(
+                    entity_id=entity.id, source='来源', description='附件测试',
+                    severity='moderate', legal_score=5, moral_score=5,
+                    file_path=source_path)
+
+            # 1) 替换附件：旧副本进回收站，不是被删除
+            first = make_evidence(file_a)
+            old_blob = self.evidence_service.file_repo.get_file(entity.id, first.file_path)
+            self.evidence_service.update_evidence(first.id, file_path=file_b, cut=False)
+            recycled = os.listdir(settings.RECYCLE_BIN_DIR)
+            assert not os.path.exists(old_blob), '旧副本应已移出证据目录'
+            assert any('附件A' in name for name in recycled), f'旧副本未进入回收站：{recycled}'
+            self.log_result('替换附件-旧副本进回收站', True, f'回收站：{recycled}')
+
+            # 2) 旧副本被另一条证据共用时，不搬走
+            shared = make_evidence(file_b)
+            first = self.evidence_service.get_evidence(first.id)
+            shared_blob = self.evidence_service.file_repo.get_file(entity.id, first.file_path)
+            self.evidence_service.update_evidence(first.id, file_path=file_a, cut=False)
+            assert os.path.exists(shared_blob), '仍被共用时不应搬走文件'
+            still_shared = self.evidence_service.get_evidence(shared.id)
+            assert still_shared.file_path == os.path.basename(shared_blob), '共用证据的附件链接不应受影响'
+            self.log_result('共用附件不被搬走', True, '其它证据仍可正常查看附件')
+
+            # 3) 写库失败：复制回滚（删副本）、剪切回滚（移回原位）
+            file_c = os.path.join(source_dir, '附件C.txt')
+            with open(file_c, 'w', encoding='utf-8') as f:
+                f.write('附件C内容')
+
+            failing = EvidenceService()
+            failing_dir = os.path.join(failing.file_repo.storage_path, entity.id)
+
+            def boom(*args, **kwargs):
+                raise RuntimeError('模拟写库失败')
+
+            failing.db_repo.create_evidence = boom
+            before_copy = sorted(os.listdir(failing_dir)) if os.path.exists(failing_dir) else []
+            try:
+                failing.create_evidence(entity_id=entity.id, source='失败', description='',
+                                        file_path=file_c, cut=False)
+                assert False, '应抛出保存失败异常'
+            except EvidenceSaveError as e:
+                assert '已删除本次复制的副本' in str(e), f'缺少回滚说明：{e}'
+            assert os.path.exists(file_c), '复制回滚后源文件应仍存在'
+            after_copy = sorted(os.listdir(failing_dir)) if os.path.exists(failing_dir) else []
+            assert after_copy == before_copy, f'复制回滚后不应残留副本：{after_copy}'
+            self.log_result('写入失败-复制回滚', True, '副本已删除，源文件保留')
+
+            file_d = os.path.join(source_dir, '附件D.txt')
+            with open(file_d, 'w', encoding='utf-8') as f:
+                f.write('附件D内容')
+            try:
+                failing.create_evidence(entity_id=entity.id, source='失败', description='',
+                                        file_path=file_d, cut=True)
+                assert False, '应抛出保存失败异常'
+            except EvidenceSaveError as e:
+                assert '文件已移回原位置' in str(e), f'缺少回滚说明：{e}'
+            assert os.path.exists(file_d), '剪切回滚后文件应回到原位置'
+            self.log_result('写入失败-剪切回滚', True, '文件已移回原位置')
+        except AssertionError as e:
+            self.log_result('附件回收站与回滚测试', False, str(e))
+        except Exception as e:
+            self.log_result('附件回收站与回滚测试', False, f'异常: {str(e)}')
+
     def test_risk_calculation(self):
         try:
             evidence1 = Evidence(
@@ -425,6 +507,7 @@ class TestCore:
         self.test_entity_management()
         self.test_evidence_management()
         self.test_evidence_file_removal()
+        self.test_evidence_file_recycle_and_rollback()
         self.test_rename_database()
         self.test_risk_calculation()
         self.test_auto_severity()

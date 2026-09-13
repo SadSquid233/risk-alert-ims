@@ -30,6 +30,20 @@ class EvidenceRepository(BaseRepository):
             return dict(row)
         return None
 
+    def count_file_references(self, entity_id, filename, exclude_evidence_id):
+        """统计同一实体下仍引用该证据文件的其它记录数（含待定区备份）
+
+        证据文件以内容哈希命名，同一实体的多条证据可能指向同一个文件，
+        因此删除/移走文件前必须确认没有别的记录还在用它。
+        """
+        row = self._execute_query('''
+            SELECT (SELECT COUNT(*) FROM evidences
+                    WHERE entity_id = ? AND file_path = ? AND id <> ?)
+                 + (SELECT COUNT(*) FROM rejected_evidences
+                    WHERE entity_id = ? AND file_path = ?) AS total
+        ''', (entity_id, filename, exclude_evidence_id, entity_id, filename))
+        return int(row['total']) if row else 0
+
     def create_evidence(self, evidence):
         self._execute_update('''
             INSERT INTO evidences (id, entity_id, severity, legal_score, moral_score,

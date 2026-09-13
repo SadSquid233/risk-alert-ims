@@ -1,6 +1,9 @@
 import os
 import shutil
 import hashlib
+from datetime import datetime
+
+import config.settings as settings
 from config.active_db import get_active_storage_path
 from config.settings import MAX_FILE_SIZE
 
@@ -74,6 +77,53 @@ class FileStorageRepository:
             os.remove(file_path)
             return True
         return False
+
+    def move_to_recycle(self, entity_id, filename, original_filename=None):
+        """把证据文件移入程序内回收站（可恢复），返回回收站中的完整路径
+
+        仅在确认该文件不再被任何证据引用时调用（文件以内容哈希命名，可能被共用）。
+        """
+        source = self.get_file(entity_id, filename)
+        if not source:
+            return None
+
+        stem, ext = os.path.splitext(original_filename or filename)
+        stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+        recycle_dir = settings.RECYCLE_BIN_DIR
+        os.makedirs(recycle_dir, exist_ok=True)
+        target = self._unique_path(os.path.join(recycle_dir, f'{stem}_{stamp}{ext}'))
+        shutil.move(source, target)
+        return target
+
+    def restore_from_recycle(self, entity_id, filename, recycle_path):
+        """把回收站中的证据文件还原回证据目录（写库失败时回滚用）"""
+        entity_dir = self._get_entity_dir(entity_id)
+        if not os.path.exists(entity_dir):
+            os.makedirs(entity_dir)
+        shutil.move(recycle_path, os.path.join(entity_dir, filename))
+
+    def rollback_saved_file(self, saved_path, source_path, cut):
+        """写库失败时回滚本次文件操作：复制删除副本，剪切把文件移回原位置"""
+        if not saved_path or not os.path.exists(saved_path):
+            return
+        if cut:
+            parent_dir = os.path.dirname(source_path)
+            if parent_dir and not os.path.exists(parent_dir):
+                os.makedirs(parent_dir)
+            shutil.move(saved_path, source_path)
+        else:
+            os.remove(saved_path)
+
+    @staticmethod
+    def _unique_path(base_path):
+        """避免路径冲突：若存在则追加 _2、_3 后缀"""
+        if not os.path.exists(base_path):
+            return base_path
+        stem, ext = os.path.splitext(base_path)
+        index = 2
+        while os.path.exists('{}_{}{}'.format(stem, index, ext)):
+            index += 1
+        return '{}_{}{}'.format(stem, index, ext)
 
     def list_files(self, entity_id):
         entity_dir = self._get_entity_dir(entity_id)
