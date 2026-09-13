@@ -133,44 +133,57 @@ class EvidenceService:
 
         return evidence, '更新成功'
 
-    def count_file_references(self, evidence):
-        """该证据的附件还被多少条其它记录（含待定区备份）引用"""
-        if not evidence or not evidence.file_path:
-            return 0
-        return self.db_repo.count_file_references(
-            evidence.entity_id, evidence.file_path, evidence.id)
+    def is_storage_internal(self, file_path):
+        """文件是否已位于证据存储目录内（这类文件不允许再次作为证据导入）"""
+        return bool(file_path) and self.file_repo.is_inside_storage(file_path)
 
     def _detach_file(self, evidence, mode):
-        """按用户选择处理被移除的附件，返回 (移走的文件供回滚, 写库成功后要彻底删除的路径)"""
+        """按用户选择移除附件（三种方式都断开关联），返回 (移走的文件供回滚, 写库后要彻底删除的路径)"""
         filename = evidence.file_path
-        if not filename or mode == FILE_REMOVE_SOFT:
-            # 软删除：只解除关联，文件原样留在证据目录
+        if not filename:
             return None, None
 
-        # 文件以内容哈希命名，可能被同实体下其它证据共用：共用时不允许删除或搬走
-        if self.count_file_references(evidence) > 0:
-            raise EvidenceSaveError('该附件仍被其它证据引用，无法删除或移动，请选择「软删除」')
-
         original_name = (evidence.file_metadata or {}).get('original_filename')
-        if mode == FILE_REMOVE_HARD:
-            recycle_path = self.file_repo.move_to_recycle(
-                evidence.entity_id, filename, original_name)
-            return (recycle_path, filename), recycle_path
-
         if mode == FILE_REMOVE_STAGING:
+            # 暂存区额外记录原证据关联信息，便于后续恢复
+            origin = {
+                'entity_id': evidence.entity_id,
+                'entity_name': self._entity_name(evidence.entity_id),
+                'evidence_id': evidence.id,
+                'evidence_source': evidence.source,
+            }
             staging_path = self.file_repo.move_to_staging(
-                evidence.entity_id, filename, original_name)
+                evidence.entity_id, filename, original_name, origin)
             return (staging_path, filename), None
 
+        if mode in (FILE_REMOVE_SOFT, FILE_REMOVE_HARD):
+            # 软删除＝留在回收站；硬删除＝写库成功后再从回收站彻底抹掉
+            recycle_path = self.file_repo.move_to_recycle(
+                evidence.entity_id, filename, original_name)
+            purge = recycle_path if mode == FILE_REMOVE_HARD else None
+            return (recycle_path, filename), purge
+
         raise EvidenceSaveError(f'未知的附件移除方式：{mode}')
+
+    def _entity_name(self, entity_id):
+        """实体昵称（仅用于暂存区记录，查不到时留空）"""
+        try:
+            entity = self.entity_service.get_entity(entity_id)
+        except Exception as e:
+            logger.error('读取实体失败（暂存区记录）：%s', e)
+            return None
+        return getattr(entity, 'nickname', None) if entity else None
+
+    def get_staging_files(self):
+        """暂存区文件列表（含原证据关联信息），供界面查看"""
+        return self.file_repo.list_staging_files()
 
     def _retire_file(self, evidence):
         """把证据的旧副本移入程序内回收站，返回 (回收站路径, 原文件名) 供回滚
 
-        旧副本仍被其它证据（含待定区备份）引用时原地保留，返回 None。
+        说明：证据文件由本程序独占管理（存储目录内的文件不允许再次导入），
+        因此替换附件时旧副本可以直接移入回收站。
         """
-        if self.count_file_references(evidence) > 0:
-            return None
         original_name = (evidence.file_metadata or {}).get('original_filename')
         recycle_path = self.file_repo.move_to_recycle(
             evidence.entity_id, evidence.file_path, original_name)

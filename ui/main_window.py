@@ -495,6 +495,7 @@ class MainWindow:
         if self.permissions['approve_evidence']:
             manage_menu.add_separator()
             manage_menu.add_command(label='待定区域', command=self._show_rejected_panel)
+            manage_menu.add_command(label='暂存区文件', command=self._show_staging_area)
         menubar.add_cascade(label='管理', menu=manage_menu)
 
         # 数据库菜单（多数据库管理）：基础操作区块 + 导入/导出子菜单 + 切换数据库
@@ -1257,6 +1258,10 @@ class MainWindow:
             else:
                 messagebox.showerror('错误', message)
 
+    def _show_staging_area(self):
+        # 管理员查看暂存区：移除附件时选择「移入暂存区」的文件及其原证据关联信息
+        StagingAreaDialog(self.root)
+
     def _show_rejected_panel(self):
         # 管理员查看待定区域：被驳回证据（可恢复/永久删除）与重复证据记录（可删除）
         top = tk.Toplevel(self.root)
@@ -1874,12 +1879,12 @@ class RemoveFileDialog(tk.Toplevel):
     HEIGHT = 320
 
     OPTIONS = (
-        (FILE_REMOVE_SOFT, '软删除', '仅解除与证据的关联，文件保留在证据目录'),
+        (FILE_REMOVE_SOFT, '软删除', '移入回收站，可随时恢复'),
         (FILE_REMOVE_HARD, '硬删除', '从磁盘彻底删除文件，不可恢复'),
-        (FILE_REMOVE_STAGING, '移入暂存区', '移动到暂存区文件夹，可随时取回'),
+        (FILE_REMOVE_STAGING, '移入暂存区', '移动并记录原证据信息，便于后续恢复'),
     )
 
-    def __init__(self, parent, filename, shared_count=0):
+    def __init__(self, parent, filename):
         super().__init__(parent)
         self.result = None
         self.mode_var = tk.StringVar(value=FILE_REMOVE_SOFT)
@@ -1897,16 +1902,8 @@ class RemoveFileDialog(tk.Toplevel):
             anchor='w', padx=20, pady=(12, 4))
 
         for value, label, desc in self.OPTIONS:
-            state = 'normal'
-            if shared_count > 0 and value != FILE_REMOVE_SOFT:
-                state = 'disabled'
             ttk.Radiobutton(self, text=f'{label}：{desc}', value=value,
-                            variable=self.mode_var, state=state).pack(
-                anchor='w', padx=30, pady=3)
-
-        if shared_count > 0:
-            ttk.Label(self, text=f'⚠ 该附件仍被其它 {shared_count} 条证据引用，只能软删除',
-                      foreground='#b00020').pack(anchor='w', padx=30, pady=(6, 0))
+                            variable=self.mode_var).pack(anchor='w', padx=30, pady=4)
 
         btn_frame = ttk.Frame(self)
         btn_frame.pack(side=tk.BOTTOM, pady=14)
@@ -1920,10 +1917,98 @@ class RemoveFileDialog(tk.Toplevel):
         self.destroy()
 
     @classmethod
-    def ask(cls, parent, filename, shared_count=0):
-        dialog = cls(parent, filename, shared_count)
+    def ask(cls, parent, filename):
+        dialog = cls(parent, filename)
         parent.wait_window(dialog)
         return dialog.result
+
+
+class StagingAreaDialog(tk.Toplevel):
+    """查看暂存区文件：从证据上移除后暂存的文件及其原证据关联信息"""
+
+    WIDTH = 860
+    HEIGHT = 460
+
+    COLUMNS = (
+        ('staged_name', '暂存文件', 250),
+        ('original_filename', '原文件名', 190),
+        ('entity_name', '所属实体', 110),
+        ('evidence_source', '证据来源', 120),
+        ('staged_at', '暂存时间', 140),
+    )
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        import config.settings as settings
+        self.staging_dir = settings.STAGING_DIR
+        self.evidence_service = EvidenceService()
+        self.records = []
+
+        self.title('暂存区文件')
+        self.geometry(f'{self.WIDTH}x{self.HEIGHT}')
+        self.resizable(False, False)
+        center_window(self, self.WIDTH, self.HEIGHT)
+        self.transient(parent)
+        self.grab_set()
+
+        ttk.Label(self, text='暂存区文件', font=('', 11, 'bold')).pack(
+            anchor='w', padx=15, pady=(12, 2))
+        ttk.Label(self, text=f'暂存目录：{self.staging_dir}（文件与关联信息均保存在此）',
+                  foreground='gray').pack(anchor='w', padx=15)
+
+        table_frame = ttk.Frame(self)
+        table_frame.pack(fill=tk.BOTH, expand=True, padx=15, pady=8)
+        self.tree = ttk.Treeview(table_frame, columns=[c[0] for c in self.COLUMNS],
+                                 show='headings')
+        for key, title, width in self.COLUMNS:
+            self.tree.heading(key, text=title)
+            self.tree.column(key, width=width, anchor='w')
+        lock_treeview_columns(self.tree)
+        scrollbar = ttk.Scrollbar(table_frame, orient=tk.VERTICAL, command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.tree.bind('<Double-1>', lambda e: self._open_file())
+
+        self.empty_label = ttk.Label(self, text='暂存区暂无文件', foreground='gray')
+
+        btn_frame = ttk.Frame(self)
+        btn_frame.pack(fill=tk.X, padx=15, pady=(0, 12))
+        ttk.Button(btn_frame, text='打开文件', command=self._open_file).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text='刷新', command=self._load).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text='关闭', command=self.destroy).pack(side=tk.RIGHT, padx=5)
+
+        self._load()
+
+    def _load(self):
+        self.records = self.evidence_service.get_staging_files()
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        for index, record in enumerate(self.records):
+            self.tree.insert('', tk.END, iid=str(index), values=(
+                record.get('staged_name', ''),
+                record.get('original_filename', ''),
+                record.get('entity_name') or '—',
+                record.get('evidence_source') or '—',
+                record.get('staged_at') or '—',
+            ))
+        if self.records:
+            self.empty_label.pack_forget()
+        else:
+            self.empty_label.pack(pady=4)
+
+    def _open_file(self):
+        selection = self.tree.selection()
+        if not selection:
+            messagebox.showwarning('提示', '请先选择一个暂存文件', parent=self)
+            return
+        record = self.records[int(selection[0])]
+        path = os.path.join(self.staging_dir, record.get('staged_name', ''))
+        if not os.path.exists(path):
+            messagebox.showwarning('提示', '文件不存在，可能已被手工移走', parent=self)
+            self._load()
+            return
+        os.startfile(path)
 
 
 class EvidenceDialog:
@@ -2152,9 +2237,7 @@ class EvidenceDialog:
         else:
             # 移除磁盘上的原附件：二次确认并选择处理方式
             if self._has_existing_attachment():
-                mode = RemoveFileDialog.ask(
-                    self.top, self._existing_file_name(),
-                    self.evidence_service.count_file_references(self._existing_evidence))
+                mode = RemoveFileDialog.ask(self.top, self._existing_file_name())
                 if not mode:
                     return
                 self._file_remove_mode = mode
@@ -2186,7 +2269,8 @@ class EvidenceDialog:
             if not messagebox.askyesno(
                     '确认更换附件',
                     '该证据已有附件：\n{}\n\n'
-                    '继续选择新文件后，保存时原附件将被移入回收站（可恢复）。\n是否继续？'.format(
+                    '继续选择新文件后，保存时原附件将被移入回收站（可恢复）。\n'
+                    '注意：已在程序证据目录中的文件不能再作为新附件。\n是否继续？'.format(
                         truncate_filename(self._existing_file_name(), 40)),
                     parent=self.top):
                 return
@@ -2202,16 +2286,25 @@ class EvidenceDialog:
                 ('音频', '*.mp3 *.wav *.flac')
             ]
         )
-        if file_path:
-            self.file_path_var.set(file_path)
-            self.existing_file_var.set(truncate_filename(file_path))
-            self.view_file_button.pack_forget()  # 新选择文件，尚未保存，无附件可查看
-            self._file_removed = False           # 重新选择文件即撤销之前的移除请求
-            self._set_file_rows_visible(True)
-            self._update_remove_button()
-            # 文件对话框关闭后把焦点/层级还给证据面板，避免落到主界面
-            self.top.focus_force()
-            self.top.lift()
+        if not file_path:
+            return
+        if self.evidence_service.is_storage_internal(file_path):
+            # 存储目录里的文件已经是本程序管理的证据文件，重复导入会造成同一文件被多条证据关联
+            messagebox.showwarning(
+                '无法导入该文件',
+                '所选文件已位于程序的证据存储目录中，不能再次作为证据文件导入。\n\n'
+                '如需使用该证据的附件，请在对应证据上直接查看。',
+                parent=self.top)
+            return
+        self.file_path_var.set(file_path)
+        self.existing_file_var.set(truncate_filename(file_path))
+        self.view_file_button.pack_forget()  # 新选择文件，尚未保存，无附件可查看
+        self._file_removed = False           # 重新选择文件即撤销之前的移除请求
+        self._set_file_rows_visible(True)
+        self._update_remove_button()
+        # 文件对话框关闭后把焦点/层级还给证据面板，避免落到主界面
+        self.top.focus_force()
+        self.top.lift()
 
     def _view_file(self):
         evidence = getattr(self, '_existing_evidence', None)

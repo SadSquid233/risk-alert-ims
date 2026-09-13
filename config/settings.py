@@ -41,10 +41,10 @@ RECYCLE_BIN_DIR = os.path.join(DATA_DIR, 'recycle_bin')
 # 证据文件暂存区：从证据中摘下来但又不想删除的文件放这里（可随时取回）
 STAGING_DIR = os.path.join(DATA_DIR, 'staging')
 
-# 移除证据文件的处理方式
-FILE_REMOVE_SOFT = 'soft'        # 软删除：仅解除与证据的关联，文件保留在证据目录
+# 移除证据文件的处理方式（三种都会断开证据与文件的关联）
+FILE_REMOVE_SOFT = 'soft'        # 软删除：移入程序内回收站，可恢复
 FILE_REMOVE_HARD = 'hard'        # 硬删除：从磁盘彻底删除
-FILE_REMOVE_STAGING = 'staging'  # 移入暂存区：移动到暂存区文件夹，可随时取回
+FILE_REMOVE_STAGING = 'staging'  # 移入暂存区：移动并记录原证据关联信息，便于后续恢复
 
 FILE_STORAGE_PATH = os.path.join(STORAGE_DIR, 'evidence')
 

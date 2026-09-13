@@ -214,7 +214,8 @@ class TestCore:
             self.log_result('证据管理测试', False, f'异常: {str(e)}')
 
     def test_evidence_file_removal(self):
-        """移除附件：解除证据与文件的关联，磁盘上的证据文件保留（可再重新关联）"""
+        """移除附件（软删除）：解除关联并把文件移入程序内回收站，可再重新关联"""
+        import config.settings as settings
         try:
             entity = self.entity_service.create_entity(
                 nickname='附件测试实体',
@@ -246,8 +247,10 @@ class TestCore:
             assert updated.file_path is None, '附件关联未解除'
             assert not updated.file_metadata, '附件元数据未清空'
             assert self.evidence_service.get_evidence(evidence.id).file_path is None, '重新读取后附件仍在'
-            assert os.path.exists(stored_path), '磁盘上的证据文件不应被删除'
-            self.log_result('移除附件测试（软删除）', True, '关联已解除，磁盘文件保留')
+            assert not os.path.exists(stored_path), '软删除后文件应已移出证据目录'
+            recycled = os.listdir(settings.RECYCLE_BIN_DIR) if os.path.exists(settings.RECYCLE_BIN_DIR) else []
+            assert any('证据源文件' in name for name in recycled), f'文件未进入回收站：{recycled}'
+            self.log_result('移除附件测试（软删除）', True, f'关联已解除，文件已入回收站：{recycled}')
 
             re_added, _ = self.evidence_service.update_evidence(
                 evidence.id, file_path=source_file, cut=False)
@@ -290,15 +293,16 @@ class TestCore:
             assert any('附件A' in name for name in recycled), f'旧副本未进入回收站：{recycled}'
             self.log_result('替换附件-旧副本进回收站', True, f'回收站：{recycled}')
 
-            # 2) 旧副本被另一条证据共用时，不搬走
-            shared = make_evidence(file_b)
-            first = self.evidence_service.get_evidence(first.id)
-            shared_blob = self.evidence_service.file_repo.get_file(entity.id, first.file_path)
-            self.evidence_service.update_evidence(first.id, file_path=file_a, cut=False)
-            assert os.path.exists(shared_blob), '仍被共用时不应搬走文件'
-            still_shared = self.evidence_service.get_evidence(shared.id)
-            assert still_shared.file_path == os.path.basename(shared_blob), '共用证据的附件链接不应受影响'
-            self.log_result('共用附件不被搬走', True, '其它证据仍可正常查看附件')
+            # 2) 已在证据存储目录中的文件不允许再次导入
+            recycled_file = os.path.join(settings.RECYCLE_BIN_DIR, recycled[0])
+            assert self.evidence_service.is_storage_internal(old_blob), '存储目录内的文件应被识别'
+            assert not self.evidence_service.is_storage_internal(recycled_file), '回收站文件不算存储目录内'
+            try:
+                make_evidence(old_blob)
+                assert False, '存储目录内的文件不应被接受'
+            except Exception as e:
+                assert '证据存储目录' in str(e), f'提示信息不正确：{e}'
+            self.log_result('存储目录内文件驳回', True, '再次导入被拒绝')
 
             # 3) 写库失败：复制回滚（删副本）、剪切回滚（移回原位）
             file_c = os.path.join(source_dir, '附件C.txt')
@@ -341,8 +345,7 @@ class TestCore:
             self.log_result('附件回收站与回滚测试', False, f'异常: {str(e)}')
 
     def test_evidence_file_remove_modes(self):
-        """移除附件的三种方式：软删除 / 硬删除（写库后才抹掉）/ 移入暂存区，以及共用保护"""
-        from services.evidence_service import EvidenceSaveError
+        """移除附件的三种方式：软删除入回收站 / 硬删除（写库成功后才抹掉）/ 移入暂存区并记录关联信息"""
         import config.settings as settings
         try:
             entity = self.entity_service.create_entity(
@@ -379,29 +382,24 @@ class TestCore:
             assert any('暂存' in name for name in staged_files), f'文件未进入暂存区：{staged_files}'
             self.log_result('移除附件-移入暂存区', True, f'暂存区：{staged_files}')
 
-            # 共用保护：仍被其它证据引用时，硬删除/暂存区被拒绝，文件保持不动
-            shared_src = source('共用.txt', '共用内容')
-            first = make(shared_src)
-            second = make(shared_src)
-            shared_blob = self.evidence_service.file_repo.get_file(entity.id, first.file_path)
-            assert self.evidence_service.count_file_references(first) == 1, '引用计数不正确'
-            for mode in ('hard', 'staging'):
-                try:
-                    self.evidence_service.update_evidence(first.id, file_path=None, remove_mode=mode)
-                    assert False, f'{mode} 应被拒绝'
-                except EvidenceSaveError:
-                    pass
-                assert os.path.exists(shared_blob), f'{mode} 被拒绝后文件不应变化'
-                assert self.evidence_service.get_evidence(first.id).file_path, '被拒绝后不应解除关联'
-            self.log_result('共用附件保护', True, '硬删除/暂存区被拒绝，文件与关联均未变化')
+            # 软删除：文件进回收站，证据目录里不再保留
+            soft = make(source('软删除.txt', '软删除内容'))
+            soft_blob = self.evidence_service.file_repo.get_file(entity.id, soft.file_path)
+            self.evidence_service.update_evidence(soft.id, file_path=None, remove_mode='soft')
+            assert not os.path.exists(soft_blob), '软删除后文件仍在证据目录'
+            recycled = os.listdir(settings.RECYCLE_BIN_DIR) if os.path.exists(settings.RECYCLE_BIN_DIR) else []
+            assert any('软删除' in name for name in recycled), f'软删除文件未进回收站：{recycled}'
+            assert entity_dir and os.path.exists(entity_dir)
+            self.log_result('移除附件-软删除', True, f'文件已入回收站：{recycled}')
 
-            # 软删除后重新选择文件仍可用（移除后重选不受影响）
-            again, _ = self.evidence_service.update_evidence(
-                second.id, file_path=None, remove_mode='soft')
-            assert again.file_path is None
-            assert os.path.exists(shared_blob), '软删除不应动文件'
-            assert os.path.exists(entity_dir)
-            self.log_result('移除附件-软删除保护文件', True, '关联解除且文件留在证据目录')
+            # 暂存区记录：持久化原证据关联信息，便于后续恢复
+            staged_records = self.evidence_service.get_staging_files()
+            staged_record = next((r for r in staged_records if r['staged_name'] in staged_files), None)
+            assert staged_record, f'暂存区索引缺少记录：{staged_records}'
+            assert staged_record.get('evidence_id') == staged.id, '暂存区未记录原证据 ID'
+            assert staged_record.get('entity_name') == entity.nickname, '暂存区未记录原实体名称'
+            assert staged_record.get('original_filename') == '暂存.txt', '暂存区未记录原文件名'
+            self.log_result('暂存区关联信息持久化', True, f"记录：{staged_record.get('original_filename')} / {staged_record.get('entity_name')}")
         except AssertionError as e:
             self.log_result('附件移除方式测试', False, str(e))
         except Exception as e:
