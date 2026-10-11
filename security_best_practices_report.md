@@ -29,7 +29,7 @@
 - **单实例互斥**：`main.py` 用 Windows 命名互斥体防多开写坏库。
 - **导入平台校验**：`database_service._validate_platform` 阻止跨平台库导入。
 - **打开来源前校验**：`ui/main_window.py` 仅对 `http://`/`https://` 前缀的来源调用 `webbrowser.open`。
-- **软删除**：删除走 `data/recycle_bin/`，可恢复。
+- **软删除**：删除数据库走 `data/recycle_bin/`；证据附件离开证据时按所选方式处理——软删除入 `data/recycle_bin/`、硬删除（写库成功后才抹掉）、或移入暂存区 `data/staging/`，均可恢复（硬删除除外）。
 
 ## Critical 严重问题
 

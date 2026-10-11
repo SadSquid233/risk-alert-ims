@@ -26,3 +26,4 @@
 - 多数据库：`data/individual_*.db`，当前活动库由 `services/database_manager.py` 管理，各 Repository 默认绑定活动库。
 - 外观主题：`ui/theme.py` 管理「跟随系统/浅色/深色」配色，偏好存于 `data/theme_config.json`；设置入口为菜单「设置 → 外观设置…」。
 - 风险评级：综合评分 = (法律评分 + 道德评分) / 2 × 严重程度权重，实体评级取最高证据保底，仅 approved 证据参与。
+- 证据附件：`repositories/file_storage_repo.py` 管理每库证据目录 `storage/evidence_<库名>/<实体ID>/`，文件名即内容哈希；附件离开证据时可选移入暂存区（`data/staging/`，含 `index.json` 关联信息）、软删除入回收站（`data/recycle_bin/`）或硬删除（写库成功后才抹掉）；存储目录内的文件禁止再次导入，附件由程序独占管理。

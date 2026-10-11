@@ -37,7 +37,7 @@
 - **GUI 层** `ui/`（`auth_window.py`、`main_window.py`）：Tkinter；收集用户输入、展示数据；权限控制（按钮禁用）主要在此层。
 - **服务层** `services/`（auth/entity/evidence/database/report/risk/database_manager）：业务逻辑与数据流编排。
 - **数据访问层** `repositories/`（`base_repo.py` 与各子仓库）：SQLite 读写，全部参数化查询。
-- **数据存储**：`data/accounts.db`（全局账户）、`data/individual_*.db`（风险数据）、`storage/evidence_*/`（附件）、`data/recycle_bin/`（软删除）。
+- **数据存储**：`data/accounts.db`（全局账户）、`data/individual_*.db`（风险数据）、`storage/evidence_*/`（附件）、`data/recycle_bin/`（软删除：删除库与软删除的附件）、`data/staging/`（附件暂存区，含 `index.json` 原证据关联信息）。
 - **外部集成**：系统浏览器（`webbrowser.open`）、OS 文件系统、zip 文件解析。
 
 ### Data flows and trust boundaries
