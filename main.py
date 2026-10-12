@@ -23,7 +23,7 @@ from services.database_manager import database_manager
 from ui.auth_window import AuthWindow
 from ui.main_window import MainWindow
 from ui.theme import theme_manager
-from config.settings import DATA_DIR
+from config.settings import DATA_DIR, ICON_PATH
 
 # 单实例互斥体句柄：保持全局引用，防止被 GC 回收导致互斥体失效
 _SINGLE_INSTANCE_MUTEX = None
@@ -56,12 +56,28 @@ def show_already_running():
     )
 
 
+def apply_window_icon(root):
+    """设置程序图标。
+
+    用 -default 形式，除了主窗口，之后创建的所有顶层窗口（各对话框 Toplevel）
+    都会继承同一图标，无需逐个设置。图标文件缺失时静默跳过，不影响启动。
+    """
+    if not os.path.exists(ICON_PATH):
+        return
+    try:
+        root.iconbitmap(ICON_PATH)
+        root.iconbitmap(default=ICON_PATH)
+    except tk.TclError:
+        pass
+
+
 class App:
     def __init__(self):
         # 启动时恢复上次使用的数据库（全局账户库与风险数据库无关）
         database_manager.restore_last_used()
 
         self.root = tk.Tk()
+        apply_window_icon(self.root)
         # 启动即应用外观主题（跟随系统/浅色/深色），并监听系统明暗切换
         theme_manager.apply_theme(self.root)
         theme_manager.start_watch()

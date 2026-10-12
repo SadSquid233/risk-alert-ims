@@ -16,6 +16,12 @@ else:
     # 源码运行（PyCharm 开发）：数据放在项目根目录，保持既有行为
     DATA_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# 只读资源目录：源码运行即项目根目录；exe 运行即 PyInstaller 解包目录（Main/_internal）
+RESOURCE_DIR = getattr(sys, '_MEIPASS', None) or DATA_ROOT
+
+# 程序图标：窗口图标与 exe 图标同源，打包时随 --add-data 复制到资源目录
+ICON_PATH = os.path.join(RESOURCE_DIR, 'assets', 'icon', 'app.ico')
+
 # 多数据库：数据目录与证据存储根目录
 DATA_DIR = os.path.join(DATA_ROOT, 'data')
 STORAGE_DIR = os.path.join(DATA_ROOT, 'storage')

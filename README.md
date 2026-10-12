@@ -229,11 +229,30 @@ RiskAlertIMS/
 
 ```bash
 python -m PyInstaller --noconfirm --clean --windowed --name RiskAlertIMS \
+  --icon assets\icon\app.ico \
+  --add-data "assets\icon\app.ico;assets\icon" \
   --specpath build\RiskAlertIMS --distpath dist\RiskAlertIMS\Main \
   --workpath build\RiskAlertIMS\work main.py
 ```
 
+- `--icon` 设置 exe 自身的图标（资源管理器、任务栏）
+- `--add-data` 把 `app.ico` 一并打进程序目录，供运行时窗口图标使用；exe 运行时
+  `config/settings.py` 的 `ICON_PATH` 指向 PyInstaller 解包目录下的同一文件，
+  `main.py` 用 `iconbitmap(default=...)` 设置一次，主窗口与所有对话框顶层窗口都会继承
+
 打包后整理目录：将 `dist\RiskAlertIMS\Main\RiskAlertIMS\` 下的 `RiskAlertIMS.exe` 与 `_internal` 上移一层，得到标准 `Main` 结构。
+
+### 程序图标
+
+图标源图为 `assets/icon/source/icon_source.png`（2048×2048 白底设计稿），
+由 `tools/make_app_icon.py` 自动识别贴片边界与圆角、裁掉白边与右下角水印、
+生成圆角透明遮罩后输出多尺寸 `assets/icon/app.ico`（16/24/32/48/64/128/256）：
+
+```bash
+python tools/make_app_icon.py
+```
+
+更换图标只需替换源图后重跑该脚本，再重新打包。
 
 打包后冒烟验证：启动 `Main\RiskAlertIMS.exe`，确认窗口正常打开、`Internal\data` 数据完整落位且未生成旧前缀库文件，再关闭程序。
 
