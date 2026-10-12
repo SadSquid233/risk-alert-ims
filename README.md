@@ -254,6 +254,12 @@ python tools/make_app_icon.py
 
 更换图标只需替换源图后重跑该脚本，再重新打包。
 
+> **桌面快捷方式仍显示旧图标时**：这是 Windows 的图标缓存所致，不是打包问题——`exe`
+> 内的图标资源是正确的（可用 `SHGetFileInfo` 验证）。拖拽 exe 生成的快捷方式，其图标
+> 按目标路径缓存，重新打包后缓存不会立即失效，于是仍显示旧图标（旧版无 `--icon`，显示的是
+> PyInstaller 默认图标）。处理办法：删除 `%LOCALAPPDATA%\Microsoft\Windows\Explorer\iconcache*.db`
+> 与 `%LOCALAPPDATA%\IconCache.db` 后重启资源管理器；或在快捷方式属性 → 更改图标 里重新指定一次。
+
 打包后冒烟验证：启动 `Main\RiskAlertIMS.exe`，确认窗口正常打开、`Internal\data` 数据完整落位且未生成旧前缀库文件，再关闭程序。
 
 > 说明：Python 3.14 + conda Tcl 8.6.15 组合下，PyInstaller 运行钩子注入的 `TCL_LIBRARY`/`TK_LIBRARY`
