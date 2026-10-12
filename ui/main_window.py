@@ -532,7 +532,7 @@ class MainWindow:
         self.search_entry.pack(side=tk.LEFT, padx=5)
         self.search_button = ttk.Button(toolbar, text='搜索', command=self._search_entities)
         self.search_button.pack(side=tk.LEFT, padx=5)
-        self.refresh_button = ttk.Button(toolbar, text='刷新', command=self._load_entities)
+        self.refresh_button = ttk.Button(toolbar, text='刷新', command=self.refresh_view)
         self.refresh_button.pack(side=tk.LEFT, padx=5)
 
         # 底部状态栏：左侧用户信息 + 数据库名称 + 退出登录按钮
@@ -668,12 +668,18 @@ class MainWindow:
             self.placeholder_frame.pack(fill=tk.BOTH, expand=True)
 
     def _show_detail_panels(self):
-        """选中实体后：隐藏空面板，恢复页签组并默认切到「实体详情」"""
+        """选中实体后：隐藏空面板，恢复页签组。
+
+        仅在页签组原本未显示时才默认切到「实体详情」。刷新列表后会重新选中同一个
+        实体，此时保持使用者当前正在看的页签，不被顶回详情页。
+        """
         if hasattr(self, 'placeholder_frame'):
             self.placeholder_frame.pack_forget()
         if hasattr(self, 'detail_notebook'):
+            was_visible = bool(self.detail_notebook.winfo_ismapped())
             self.detail_notebook.pack(fill=tk.BOTH, expand=True)
-            self.detail_notebook.select(self.entity_detail_frame)
+            if not was_visible:
+                self.detail_notebook.select(self.entity_detail_frame)
 
     def _create_entity_detail_widgets(self):
         form_frame = ttk.Frame(self.entity_detail_frame)
@@ -1005,16 +1011,8 @@ class MainWindow:
         """数据库变更后：刷新状态栏、数据库菜单与全部列表数据"""
         self._update_status_bar()
         self._refresh_db_menu()
-        self.current_entity_id = None
         self.current_filters = {}
         self._load_entities()
-        for lbl in self.entity_labels.values():
-            lbl.config(text='')
-        if hasattr(self, 'evidence_tree'):
-            for item in self.evidence_tree.get_children():
-                self.evidence_tree.delete(item)
-        if hasattr(self, 'report_text'):
-            self.report_text.delete(1.0, tk.END)
         if message:
             messagebox.showinfo('成功', message)
 
@@ -1025,11 +1023,8 @@ class MainWindow:
             text=f'当前用户：{self.user.username} | 角色：{USER_ROLES[self.user.role]} | 数据库：{db_name}'
         )
 
-    def _load_entities(self):
-        """加载实体列表，应用当前筛选条件"""
-        for item in self.entity_tree.get_children():
-            self.entity_tree.delete(item)
-
+    def _fill_entity_tree(self):
+        """按当前筛选条件填充实体列表（不处理选中状态与右侧详情）"""
         # 有筛选条件时使用 filter_entities，否则获取全部
         if self.current_filters:
             entities = self.entity_service.filter_entities(**self.current_filters)
@@ -1043,24 +1038,59 @@ class MainWindow:
                 get_industry_name(entity.scope),
                 THREAT_LEVELS.get(entity.threat_level, entity.threat_level)
             ))
+
+    def _load_entities(self):
+        """加载实体列表，应用当前筛选条件（搜索/筛选场景，不保留原选中项）"""
+        for item in self.entity_tree.get_children():
+            self.entity_tree.delete(item)
+        self._fill_entity_tree()
         # 列表重建后若无选中实体，右侧详情区回到空面板状态
         if not self.entity_tree.selection():
-            self.current_entity_id = None
-            self._show_detail_placeholder()
+            self._clear_detail()
+
+    def _clear_detail(self):
+        """回到未选中实体状态：清空实体详情、证据列表与分析报告"""
+        self.current_entity_id = None
+        for lbl in self.entity_labels.values():
+            lbl.config(text='')
+        for item in self.evidence_tree.get_children():
+            self.evidence_tree.delete(item)
+        self.report_text.delete(1.0, tk.END)
+        self._show_detail_placeholder()
+
+    def refresh_view(self):
+        """实体/证据增删改成功后统一刷新一次视图。
+
+        证据变动会重新计算实体警示级别，实体变动会影响列表与详情，因此实体列表、
+        实体详情、证据列表与分析报告一并重载；刷新过程保留当前选中的实体，使用者
+        停留在同一个实体、同一个页签上，无需重新点选。
+        """
+        keep = self.current_entity_id
+        for item in self.entity_tree.get_children():
+            self.entity_tree.delete(item)
+        self._fill_entity_tree()
+
+        if keep and self.entity_tree.exists(keep):
+            self.current_entity_id = keep
+            self.entity_tree.selection_set(keep)
+            self.entity_tree.focus(keep)
+            self.entity_tree.see(keep)
+            self._show_detail_panels()
+            self._load_entity_detail(keep)
+            self._load_evidences(keep)
+            self._generate_report(keep)
+        else:
+            # 当前实体已不存在（如刚被删除）：右侧回到空面板状态
+            self._clear_detail()
 
     def _show_filter_dialog(self):
         """打开筛选条件面板"""
         EntityFilterDialog(self.root, self._apply_filters, current_filters=self.current_filters or None)
 
     def _apply_filters(self, filters):
-        """应用筛选条件并刷新列表"""
+        """应用筛选条件并刷新列表（无选中实体时 _load_entities 会一并清空右侧详情）"""
         self.current_filters = filters
         self._load_entities()
-        # 清空详情面板
-        for lbl in self.entity_labels.values():
-            lbl.config(text='')
-        if hasattr(self, 'report_text'):
-            self.report_text.delete(1.0, tk.END)
 
     def _clear_filters(self):
         """清除所有筛选条件"""
@@ -1098,15 +1128,7 @@ class MainWindow:
             self._generate_report(self.current_entity_id)
         else:
             # 取消选中：回到未选择实体状态，清空右侧内容并显示空面板
-            self.current_entity_id = None
-            for lbl in self.entity_labels.values():
-                lbl.config(text='')
-            if hasattr(self, 'evidence_tree'):
-                for item in self.evidence_tree.get_children():
-                    self.evidence_tree.delete(item)
-            if hasattr(self, 'report_text'):
-                self.report_text.delete(1.0, tk.END)
-            self._show_detail_placeholder()
+            self._clear_detail()
 
     def _load_entity_detail(self, entity_id):
         entity = self.entity_service.get_entity(entity_id)
@@ -1165,12 +1187,8 @@ class MainWindow:
             else:
                 messagebox.showwarning('部分成功', message)
 
-            # 刷新列表并清空详情
-            self._load_entities()
-            for lbl in self.entity_labels.values():
-                lbl.config(text='')
-            if hasattr(self, 'report_text'):
-                self.report_text.delete(1.0, tk.END)
+            # 统一刷新：被删实体已不存在，右侧详情区会回到空面板
+            self.refresh_view()
 
     def _on_evidence_select(self, event):
         # 查看证据详情，支持打开附件文件和网页来源
@@ -1253,8 +1271,7 @@ class MainWindow:
             success, message = self.evidence_service.reject_evidence(selection[0], self.user.username)
             if success:
                 messagebox.showinfo('成功', message)
-                self._load_evidences(self.current_entity_id)
-                self._generate_report(self.current_entity_id)
+                self.refresh_view()
             else:
                 messagebox.showerror('错误', message)
 
@@ -1415,10 +1432,8 @@ class MainWindow:
             return
         if messagebox.askyesno('确认恢复', '确定要将该证据恢复到正式列表吗？'):
             self.evidence_service.restore_rejected_evidence(selection[0])
-            # 刷新待定列表
             self.rejected_tree.delete(selection[0])
-            self._load_evidences(self.current_entity_id)
-            self._generate_report(self.current_entity_id)
+            self.refresh_view()
             messagebox.showinfo('成功', '证据已恢复')
 
     def _permanent_delete_rejected(self):
@@ -1442,8 +1457,7 @@ class MainWindow:
                 success, message = self.evidence_service.delete_evidence(selection[0])
                 if success:
                     messagebox.showinfo('成功', message)
-                    self._load_evidences(self.current_entity_id)
-                    self._generate_report(self.current_entity_id)
+                    self.refresh_view()
                 else:
                     messagebox.showerror('错误', message)
 
@@ -1488,14 +1502,6 @@ class MainWindow:
     def _show_user_management(self):
         dialog = UserManagementDialog(self.root, self)
         self.root.wait_window(dialog.top)
-
-    def refresh_entity_list(self):
-        self._load_entities()
-
-    def refresh_evidence_list(self):
-        if hasattr(self, 'current_entity_id'):
-            self._load_evidences(self.current_entity_id)
-            self._generate_report(self.current_entity_id)
 
 
 class EntityDialog:
@@ -1609,7 +1615,7 @@ class EntityDialog:
                                               description=description)
             messagebox.showinfo('成功', '实体更新成功')
 
-        self.main_window.refresh_entity_list()
+        self.main_window.refresh_view()
         self.top.destroy()
 
 
@@ -2469,7 +2475,7 @@ class EvidenceDialog:
             return
 
         messagebox.showinfo('成功', '证据添加成功' if self.mode == 'create' else '证据更新成功')
-        self.main_window.refresh_evidence_list()
+        self.main_window.refresh_view()
         self.top.destroy()
 
 
